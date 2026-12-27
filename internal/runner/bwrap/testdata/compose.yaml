@@ -1,0 +1,17 @@
+services:
+  runner:
+    extends:
+      file: compose.yaml
+      service: runner
+    image: ${TEST_IMAGE}
+    build: !reset null
+    restart: "no"
+    environment: !override
+      ZEFIRO_RUNNER_TEST: inside
+      ZEFIRO_RUNNER_TOKEN: ${ZEFIRO_RUNNER_TOKEN}
+      TMPDIR: /data
+    volumes: !override
+      - ${TEST_BINARY}:/runner.test:ro
+      - /data
+    command: !reset null
+    entrypoint: ["/runner.test"]

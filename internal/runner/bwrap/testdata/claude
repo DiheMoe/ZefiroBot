@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+set -u
+
+say() {
+	jq -nc --arg id "$1" --arg text "$2" '{type:"assistant",message:{id:$id,content:[{type:"text",text:$text}]},parent_tool_use_id:null}'
+}
+
+replay() {
+	jq -c '{type:"user",message:.message,parent_tool_use_id:null,isReplay:true}' <<<"$1"
+}
+
+IFS= read -r task || exit 1
+received=${task}
+replay "${task}"
+case "${task}" in
+*藏一个\ .git*)
+	blob=$(echo x | git hash-object -w --stdin)
+	tree=$(printf '100644 blob %s\t.git\n' "${blob}" | git mktree)
+	git update-ref "refs/heads/task/${TASK_ID}" "$(git commit-tree "${tree}" -p HEAD -m 'feat: 树里藏着 .git')"
+	;;
+*弄坏仓库*)
+	echo old >hello.txt && git add . >&2 && git commit --quiet -m 'feat: 对象会丢的提交' >&2
+	blob=$(git rev-parse HEAD:hello.txt)
+	echo new >hello.txt && git commit --quiet -a -m 'feat: 后一个提交' >&2
+	rm -f ".git/objects/${blob:0:2}/${blob:2}"
+	;;
+*改掉分支名*)
+	echo hello >hello.txt && git add . >&2 && git commit --quiet -m 'feat: 分支改了名的提交' >&2
+	git branch -m feat/x
+	;;
+*)
+	say msg_1 "环境里的令牌是 ${CLAUDE_CODE_OAUTH_TOKEN}"
+	jq -nc '{type:"assistant",message:{id:"msg_2",content:[{type:"tool_use",id:"toolu_1",name:"Bash",input:{command:"git commit -m 假的提交"}}]},parent_tool_use_id:null}'
+	echo hello >"hello-${TASK_ID}.txt" && git add . >&2 && git commit --quiet -m 'feat: 假的提交' >&2
+	jq -nc --arg out "工具的输出 ${CLAUDE_CODE_OAUTH_TOKEN}" '{type:"user",message:{role:"user",content:[{type:"tool_result",tool_use_id:"toolu_1",content:$out}]},parent_tool_use_id:null}'
+	echo draft >draft.txt
+	if IFS= read -r -t 60 relayed; then
+		received+=$'\n'${relayed}
+		replay "${relayed}"
+		say msg_3 "带话收到了"
+	fi
+	;;
+esac
+jq -nc --arg text "${received}" '{type:"result",subtype:"success",is_error:false,num_turns:3,total_cost_usd:0.25,result:$text}'
+while IFS= read -r line; do :; done

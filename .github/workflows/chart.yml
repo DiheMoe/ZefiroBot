@@ -1,0 +1,49 @@
+name: chart
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+      push:
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Package chart
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          chart_dir="$RUNNER_TEMP/zefiro-chart"
+          package_dir="$RUNNER_TEMP/helm-packages"
+          mkdir -p "$chart_dir" "$package_dir"
+          cp -RL deploy/helm/zefiro/. "$chart_dir/"
+          sed -i \
+            -e "s/^version: .*/version: ${VERSION}/" \
+            -e "s/^appVersion: .*/appVersion: ${VERSION}/" \
+            "$chart_dir/Chart.yaml"
+          sed -i \
+            -e "s/^  tag: .*/  tag: ${VERSION}/" \
+            -e "s|^  ZEFIRO_USER_AGENT: .*|  ZEFIRO_USER_AGENT: ZefiroBot/${VERSION}|" \
+            "$chart_dir/values.yaml"
+          helm lint --strict "$chart_dir" --set domain=bot.example.com,render.enabled=true,script.enabled=true,monitoring.enabled=true
+          helm template zefiro "$chart_dir" --set domain=bot.example.com,render.enabled=true,script.enabled=true,monitoring.enabled=true >/dev/null
+          helm package "$chart_dir" --destination "$package_dir"
+      - name: Push chart to GHCR
+        if: inputs.push
+        env:
+          VERSION: ${{ inputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          repo=$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          printf '%s' "$GITHUB_TOKEN" | helm registry login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          helm push "$RUNNER_TEMP/helm-packages/zefiro-${VERSION}.tgz" "oci://ghcr.io/${repo}/charts"

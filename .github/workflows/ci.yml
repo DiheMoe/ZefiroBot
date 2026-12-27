@@ -1,0 +1,51 @@
+name: ci
+
+on:
+  push:
+    branches: [master]
+    paths-ignore:
+      - README.md
+      - AGENTS.md
+      - deploy/**/*.md
+      - sandbox/README.md
+  pull_request:
+    paths-ignore:
+      - README.md
+      - AGENTS.md
+      - deploy/**/*.md
+      - sandbox/README.md
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  image-server:
+    uses: ./.github/workflows/image-server.yml
+    with:
+      version: ${{ github.sha }}
+      commit: ${{ github.sha }}
+
+  image-web:
+    uses: ./.github/workflows/image-web.yml
+    with:
+      version: ${{ github.sha }}
+      commit: ${{ github.sha }}
+
+  image-script:
+    uses: ./.github/workflows/image-script.yml
+    with:
+      version: ${{ github.sha }}
+      commit: ${{ github.sha }}
+
+  image-runner:
+    uses: ./.github/workflows/image-runner.yml
+    with:
+      version: ${{ github.sha }}

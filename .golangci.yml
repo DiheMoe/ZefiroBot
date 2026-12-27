@@ -1,0 +1,515 @@
+version: "2"
+
+run:
+  build-tags:
+    - live
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - exhaustive
+    - forbidigo
+    - importas
+    - nolintlint
+  exclusions:
+    rules:
+      - path: _test\.go$
+        linters:
+          - exhaustive
+      - path: ^internal/app/account/
+        linters:
+          - importas
+        text: internal/domain/account" imported as "rules"
+      - path: ^internal/app/agent/
+        linters:
+          - importas
+        text: internal/domain/agent" imported as "rules"
+      - path: ^internal/app/alertmail/
+        linters:
+          - importas
+        text: internal/domain/alertmail" imported as "rules"
+      - path: ^internal/app/mcp/
+        linters:
+          - importas
+        text: internal/domain/mcp" imported as "rules"
+      - path: ^internal/app/pluginaccess/
+        linters:
+          - importas
+        text: internal/domain/pluginaccess" imported as "rules"
+      - path: ^internal/app/render/
+        linters:
+          - importas
+        text: internal/domain/render" imported as "rules"
+      - path: ^internal/app/share/
+        linters:
+          - importas
+        text: internal/domain/share" imported as "rules"
+      - path: ^internal/app/skill/
+        linters:
+          - importas
+        text: internal/domain/skill" imported as "rules"
+      - path: ^internal/app/task/
+        linters:
+          - importas
+        text: internal/domain/task" imported as "rules"
+      - path-except: ^internal/domain/
+        linters:
+          - forbidigo
+        text: domain 不读系统时钟
+      - path: ^(internal/bootstrap|cmd)/|_test\.go$
+        linters:
+          - forbidigo
+        text: 只有 bootstrap 读环境变量
+  settings:
+    depguard:
+      # 不以 $ 结尾的条目按前缀匹配。
+      # depguard 只拿排序后紧挨在导入路径之前的那一项比较，所以已经有前缀的子包不要再单列。
+      rules:
+        domain:
+          list-mode: strict
+          files:
+            - "**/internal/domain/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZefiroBot/internal/plugin$
+            - github.com/DiheMoe/ZefiroBot/internal/domain
+            - github.com/DiheMoe/ZefiroBot/internal/lib
+          deny:
+            - pkg: os
+              desc: domain 不做 I/O
+            - pkg: net$
+              desc: domain 不做 I/O
+            - pkg: net/http
+              desc: domain 不做 I/O
+            - pkg: database/sql
+              desc: domain 不做 I/O
+            - pkg: io/fs
+              desc: domain 不做 I/O
+            - pkg: path/filepath
+              desc: domain 不做 I/O
+            - pkg: syscall
+              desc: domain 不做 I/O
+            - pkg: net/textproto
+              desc: domain 不做 I/O
+            - pkg: net/smtp
+              desc: domain 不做 I/O
+            - pkg: net/rpc
+              desc: domain 不做 I/O
+            - pkg: crypto/tls
+              desc: domain 不做 I/O
+            - pkg: log/syslog
+              desc: domain 不做 I/O
+            - pkg: plugin
+              desc: domain 不做 I/O
+            - pkg: sync
+              desc: domain 不加锁
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/apiclient
+              desc: 这个 lib 包做 I/O，domain 不做 I/O
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/httpretry
+              desc: 这个 lib 包做 I/O，domain 不做 I/O
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/rmtree
+              desc: 这个 lib 包做 I/O，domain 不做 I/O
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/selfexec
+              desc: 这个 lib 包做 I/O，domain 不做 I/O
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/sse
+              desc: 这个 lib 包做 I/O，domain 不做 I/O
+        domain-test:
+          list-mode: strict
+          files:
+            - "**/internal/domain/**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZefiroBot/internal/plugin$
+            - github.com/DiheMoe/ZefiroBot/internal/domain
+            - github.com/DiheMoe/ZefiroBot/internal/lib
+        app:
+          list-mode: strict
+          files:
+            - "**/internal/app/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZefiroBot/internal/plugin$
+            - github.com/DiheMoe/ZefiroBot/internal/domain
+            - github.com/DiheMoe/ZefiroBot/internal/lib
+            - github.com/DiheMoe/ZefiroBot/internal/app
+            # 账号名比较之前要按 NFKC 规范化，标准库没有。
+            - golang.org/x/text/unicode/norm$
+          deny:
+            - pkg: os
+              desc: app 的 I/O 经由出站端口
+            - pkg: net$
+              desc: app 的 I/O 经由出站端口
+            - pkg: net/http
+              desc: app 的 I/O 经由出站端口
+            - pkg: database/sql
+              desc: app 的 I/O 经由出站端口
+            - pkg: io/fs
+              desc: app 的 I/O 经由出站端口
+            - pkg: path/filepath
+              desc: app 的 I/O 经由出站端口
+            - pkg: syscall
+              desc: app 的 I/O 经由出站端口
+            - pkg: net/textproto
+              desc: app 的 I/O 经由出站端口
+            - pkg: net/smtp
+              desc: app 的 I/O 经由出站端口
+            - pkg: net/rpc
+              desc: app 的 I/O 经由出站端口
+            - pkg: crypto/tls
+              desc: app 的 I/O 经由出站端口
+            - pkg: log/syslog
+              desc: app 的 I/O 经由出站端口
+            - pkg: plugin
+              desc: app 的 I/O 经由出站端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/apiclient
+              desc: 这个 lib 包做 I/O，app 的 I/O 经由出站端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/httpretry
+              desc: 这个 lib 包做 I/O，app 的 I/O 经由出站端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/rmtree
+              desc: 这个 lib 包做 I/O，app 的 I/O 经由出站端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/selfexec
+              desc: 这个 lib 包做 I/O，app 的 I/O 经由出站端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/sse
+              desc: 这个 lib 包做 I/O，app 的 I/O 经由出站端口
+        app-test:
+          list-mode: strict
+          files:
+            - "**/internal/app/**/*_test.go"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZefiroBot/internal/plugin$
+            - github.com/DiheMoe/ZefiroBot/internal/domain
+            - github.com/DiheMoe/ZefiroBot/internal/lib
+            - github.com/DiheMoe/ZefiroBot/internal/app
+        lib:
+          files:
+            - "**/internal/lib/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/domain
+              desc: lib 与业务无关，不能依赖 domain
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/app
+              desc: lib 与业务无关，不能依赖 app
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/bootstrap
+              desc: lib 与业务无关，不能依赖 bootstrap
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/plugin
+              desc: lib 与业务无关，不能依赖契约包和插件
+        adapter-in:
+          list-mode: lax
+          files:
+            - "**/internal/adapter/in/**"
+          allow:
+            - github.com/DiheMoe/ZefiroBot/internal/adapter/qqmessage$
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/adapter
+              desc: 只有 bootstrap 可以 import adapter
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/bootstrap
+              desc: adapter 不能依赖 bootstrap
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/plugin/
+              desc: 只有 bootstrap 可以 import 插件
+        adapter-out:
+          list-mode: lax
+          files:
+            - "**/internal/adapter/out/**"
+          allow:
+            - github.com/DiheMoe/ZefiroBot/internal/adapter/out/postgres/internal/query
+            - github.com/DiheMoe/ZefiroBot/internal/adapter/out/llmapi$
+            - github.com/DiheMoe/ZefiroBot/internal/adapter/qqmessage$
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/adapter
+              desc: 只有 bootstrap 可以 import adapter
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/bootstrap
+              desc: adapter 不能依赖 bootstrap
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/plugin/
+              desc: 只有 bootstrap 可以 import 插件
+        adapter-out-app:
+          list-mode: lax
+          files:
+            - "**/internal/adapter/out/**"
+            - "**/internal/adapter/qqmessage/**"
+            - "!$test"
+          allow:
+            - github.com/DiheMoe/ZefiroBot/internal/app/port$
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/app
+              desc: 出站适配器只能导入 app 里的 port，不调用用例
+        adapter-in-port:
+          files:
+            - "**/internal/adapter/in/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/app/port
+              desc: 入站适配器调用用例，不直接使用出站端口
+        qqmessage:
+          files:
+            - "**/internal/adapter/qqmessage/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/adapter
+              desc: 只有 bootstrap 可以 import adapter
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/bootstrap
+              desc: adapter 不能依赖 bootstrap
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/plugin/
+              desc: 只有 bootstrap 可以 import 插件
+        qqmessage-importers:
+          files:
+            - "!**/internal/bootstrap/**"
+            - "!**/internal/adapter/in/qq/**"
+            - "!**/internal/adapter/out/qq/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/adapter/qqmessage
+              desc: qqmessage 只给 QQ 入口、QQ 的出站适配器和组装根用
+        llmapi-importers:
+          files:
+            - "!**/internal/adapter/out/anthropic/**"
+            - "!**/internal/adapter/out/openai/**"
+            - "!**/internal/adapter/out/google/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/adapter/out/llmapi
+              desc: llmapi 只给大模型的三个适配器用
+        cmd:
+          list-mode: strict
+          files:
+            - "**/cmd/**"
+            - "!**/cmd/zefiro-runner/**"
+            - "!**/cmd/zefiro-script/**"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZefiroBot/internal/bootstrap$
+        adapter-importers:
+          files:
+            - "!**/internal/bootstrap/**"
+            - "!**/internal/adapter/in/**"
+            - "!**/internal/adapter/out/**"
+            - "!**/internal/adapter/qqmessage/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/adapter
+              desc: 只有 bootstrap 可以 import adapter
+        protocol-importers:
+          files:
+            - "!**/protocol/**"
+            - "!**/internal/adapter/in/**"
+            - "!**/internal/adapter/out/script/**"
+            - "!**/internal/runner/**"
+            - "!**/cmd/zefiro-runner/**"
+            - "!**/internal/script/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/protocol
+              desc: protocol 只能被 internal/adapter/in、internal/adapter/out/script、Runner 和脚本服务使用
+        protocol:
+          list-mode: strict
+          files:
+            - "**/protocol/**"
+          allow:
+            - $gostd
+        runner:
+          list-mode: strict
+          files:
+            - "**/internal/runner/**"
+            - "**/cmd/zefiro-runner/**"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZefiroBot/internal/lib
+            - github.com/DiheMoe/ZefiroBot/internal/runner
+            - github.com/DiheMoe/ZefiroBot/protocol/runner
+        runner-root:
+          files:
+            - "**/internal/runner/*.go"
+            - "!$test"
+          deny:
+            - pkg: net$
+              desc: Runner 经由端口访问主程序和沙箱
+            - pkg: net/http
+              desc: Runner 经由端口访问主程序和沙箱
+            - pkg: os/exec
+              desc: Runner 经由端口访问主程序和沙箱
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/apiclient
+              desc: Runner 经由端口访问主程序和沙箱
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/httpretry
+              desc: Runner 经由端口访问主程序和沙箱
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/selfexec
+              desc: Runner 经由端口访问主程序和沙箱
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/sse
+              desc: Runner 经由端口访问主程序和沙箱
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/runner/claude
+              desc: Runner 经由端口使用编码代理
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/runner/bwrap
+              desc: Runner 经由端口访问主程序和沙箱
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/runner/mainapi
+              desc: Runner 经由端口访问主程序和沙箱
+        runner-importers:
+          files:
+            - "!**/internal/runner/**"
+            - "!**/cmd/zefiro-runner/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/runner
+              desc: 主程序不导入 Runner
+        script:
+          list-mode: strict
+          files:
+            - "**/internal/script/**"
+            - "**/cmd/zefiro-script/**"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZefiroBot/internal/lib
+            - github.com/DiheMoe/ZefiroBot/internal/script
+            - github.com/DiheMoe/ZefiroBot/protocol/script
+        script-importers:
+          files:
+            - "!**/internal/script/**"
+            - "!**/cmd/zefiro-script/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/script
+              desc: 主程序和 Runner 不导入脚本服务
+        contract:
+          list-mode: strict
+          files:
+            - "**/internal/plugin/*.go"
+          allow:
+            - $gostd
+          deny:
+            - pkg: os
+              desc: 契约包不做 I/O
+            - pkg: net$
+              desc: 契约包不做 I/O
+            - pkg: net/http
+              desc: 契约包不做 I/O
+            - pkg: database/sql
+              desc: 契约包不做 I/O
+            - pkg: io/fs
+              desc: 契约包不做 I/O
+            - pkg: path/filepath
+              desc: 契约包不做 I/O
+            - pkg: syscall
+              desc: 契约包不做 I/O
+            - pkg: net/textproto
+              desc: 契约包不做 I/O
+            - pkg: net/smtp
+              desc: 契约包不做 I/O
+            - pkg: net/rpc
+              desc: 契约包不做 I/O
+            - pkg: crypto/tls
+              desc: 契约包不做 I/O
+            - pkg: log/syslog
+              desc: 契约包不做 I/O
+        plugin-root:
+          list-mode: strict
+          files:
+            - "**/internal/plugin/*/*.go"
+          allow:
+            - $gostd
+            - github.com/DiheMoe/ZefiroBot/internal/plugin$
+            - github.com/DiheMoe/ZefiroBot/internal/lib
+          deny:
+            - pkg: os
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: net$
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: net/http
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: database/sql
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: io/fs
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: path/filepath
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: syscall
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: net/textproto
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: net/smtp
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: net/rpc
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: crypto/tls
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: log/syslog
+              desc: 插件的 I/O 经由它要的端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/apiclient
+              desc: 这个 lib 包做 I/O，插件的 I/O 经由它要的端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/httpretry
+              desc: 这个 lib 包做 I/O，插件的 I/O 经由它要的端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/rmtree
+              desc: 这个 lib 包做 I/O，插件的 I/O 经由它要的端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/selfexec
+              desc: 这个 lib 包做 I/O，插件的 I/O 经由它要的端口
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/sse
+              desc: 这个 lib 包做 I/O，插件的 I/O 经由它要的端口
+        plugin-sub:
+          files:
+            - "**/internal/plugin/*/*/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/domain
+              desc: 插件只通过契约包看到平台
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/app
+              desc: 插件只通过契约包看到平台
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/bootstrap
+              desc: 插件只通过契约包看到平台
+        plugin-importers:
+          files:
+            - "**/internal/**"
+            - "!**/internal/bootstrap/**"
+            - "!**/internal/plugin/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/plugin/
+              desc: 只有 bootstrap 可以 import 插件
+        zerinobot:
+          files:
+            - "!**/internal/bootstrap/**"
+            - "!**/internal/adapter/in/qq/**"
+            - "!**/internal/adapter/out/qq/**"
+            - "!**/internal/adapter/qqmessage/**"
+            - "!**/internal/adapter/out/postgres/**"
+          deny:
+            - pkg: github.com/DiheMoe/ZerinoBot
+              desc: 机器人框架只能在组装根和 QQ 的适配器里使用
+        zerinobot-store:
+          list-mode: lax
+          files:
+            - "**/internal/adapter/out/postgres/**"
+          allow:
+            - github.com/DiheMoe/ZerinoBot/store
+          deny:
+            - pkg: github.com/DiheMoe/ZerinoBot
+              desc: PostgreSQL 适配器只实现机器人框架的存储接口，不用它的其他部分
+        pgtest:
+          files:
+            - "!$test"
+          deny:
+            - pkg: github.com/DiheMoe/ZefiroBot/internal/lib/pgtest
+              desc: pgtest 会起容器，只给测试用
+        mcpsdk:
+          files:
+            - "!$test"
+          deny:
+            - pkg: github.com/modelcontextprotocol/go-sdk
+              desc: 官方的 MCP Go SDK 只用来在测试里做互通，生产代码不依赖它
+    importas:
+      alias:
+        - pkg: github.com/DiheMoe/ZefiroBot/internal/domain/pluginaccess
+          alias: accessrules
+        - pkg: github.com/DiheMoe/ZefiroBot/internal/domain/(\w+)
+          alias: ${1}rules
+    exhaustive:
+      check:
+        - mapliteral
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: ^time\.(Now|Since|Until|After|AfterFunc|NewTimer|NewTicker|Sleep|Tick)$
+          msg: domain 不读系统时钟，也不等待，时间作为输入传入
+        - pattern: ^os\.(Getenv|LookupEnv|Environ)$
+          msg: 只有 bootstrap 读环境变量，其他代码的配置由它作为参数传入
+    nolintlint:
+      require-specific: true
+      require-explanation: true
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/DiheMoe/ZefiroBot

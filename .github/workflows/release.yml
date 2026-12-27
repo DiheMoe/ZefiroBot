@@ -1,0 +1,74 @@
+name: release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - id: version
+        run: echo "version=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
+  checks:
+    uses: ./.github/workflows/checks.yml
+
+  image-server:
+    needs: [version, checks]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image-server.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ github.sha }}
+      push: true
+
+  image-web:
+    needs: [version, checks]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image-web.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ github.sha }}
+      push: true
+
+  image-script:
+    needs: [version, checks]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/image-script.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      commit: ${{ github.sha }}
+      push: true
+
+  image-runner:
+    needs: [version, checks]
+    uses: ./.github/workflows/image-runner.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+
+  chart:
+    needs: [version, image-server, image-web, image-script]
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/chart.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      push: true

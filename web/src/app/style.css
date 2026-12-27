@@ -1,0 +1,125 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/geist/wght.css';
+@import '@fontsource-variable/geist-mono/wght.css';
+@import '../shared/ui/components.css';
+
+/* 颜色照 Geist 的色阶：100 到 300 是背景，400 到 600 是边框，700 和 800 是实心底色，900 是次要文字，1000 是主要文字。 */
+@theme static {
+  --font-sans: 'Geist Variable', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', 'Noto Sans CJK SC', system-ui, sans-serif;
+  --font-mono: 'Geist Mono Variable', ui-monospace, SFMono-Regular, Menlo, Consolas, 'PingFang SC', 'Microsoft YaHei', 'Noto Sans CJK SC', monospace;
+
+  --text-13: 0.8125rem;
+  --text-13--line-height: 1.25rem;
+
+  --color-*: initial;
+  --color-white: #ffffff;
+  --color-black: #000000;
+
+  --color-background-100: light-dark(#ffffff, #141414);
+  --color-background-200: light-dark(#f7f7f7, #0a0a0a);
+
+  --color-gray-100: light-dark(#f2f2f2, #1a1a1a);
+  --color-gray-200: light-dark(#ebebeb, #1f1f1f);
+  --color-gray-300: light-dark(#e6e6e6, #292929);
+  --color-gray-400: light-dark(#e8e8e8, #2a2a2a);
+  --color-gray-500: light-dark(#c9c9c9, #454545);
+  --color-gray-600: light-dark(#a8a8a8, #878787);
+  --color-gray-700: light-dark(#8f8f8f, #8f8f8f);
+  --color-gray-800: light-dark(#7d7d7d, #7d7d7d);
+  --color-gray-900: light-dark(#666666, #a1a1a1);
+  --color-gray-1000: light-dark(#171717, #ededed);
+
+  /* 给输入框的边框和关着的开关用，和旁边的底色至少要有 3:1 的对比度。 */
+  --color-control: light-dark(#8a8a8a, #707070);
+
+  --color-gray-alpha-100: light-dark(#0000000d, #ffffff12);
+  --color-gray-alpha-200: light-dark(#00000014, #ffffff1a);
+  --color-gray-alpha-400: light-dark(#00000014, #ffffff24);
+
+  --color-blue-100: light-dark(#f0f7ff, #0f1c2e);
+  --color-blue-400: light-dark(#cce6ff, #0d3868);
+  --color-blue-700: light-dark(#0072f5, #0072f5);
+  --color-blue-800: light-dark(#0062d1, #0062d1);
+  --color-blue-900: light-dark(#0068d6, #52a8ff);
+
+  --color-red-100: light-dark(#fff0f0, #2a1314);
+  --color-red-400: light-dark(#fdd8d8, #671e22);
+  --color-red-700: light-dark(#e5484d, #e5484d);
+  --color-red-800: light-dark(#da3036, #da3036);
+  --color-red-900: light-dark(#cb2a2f, #ff6166);
+
+  --color-amber-100: light-dark(#fff6e5, #291800);
+  --color-amber-400: light-dark(#ffdfa6, #573300);
+  --color-amber-700: light-dark(#ffb224, #ffb224);
+  --color-amber-900: light-dark(#a35200, #f2a20d);
+
+  --color-green-100: light-dark(#effbef, #0b2211);
+  --color-green-400: light-dark(#c8f1c9, #0c451b);
+  --color-green-700: light-dark(#45a557, #45a557);
+  --color-green-900: light-dark(#297a3a, #62c073);
+
+  --color-purple-900: light-dark(#7820bc, #c472fb);
+
+  --color-overlay: light-dark(#00000066, #000000b3);
+
+  /* 深色时影子看不见，改用上沿的一道亮边。 */
+  --shadow-surface: 0 1px 2px light-dark(#0000000a, #00000000), 0 8px 20px -12px light-dark(#0000001a, #00000000), inset 0 1px 0 light-dark(#ffffff00, #ffffff0a);
+  --shadow-surface-hover: 0 2px 4px light-dark(#0000000d, #00000000), 0 12px 24px -12px light-dark(#00000033, #00000000), inset 0 1px 0 light-dark(#ffffff00, #ffffff0a);
+  --shadow-raised: 0 1px 2px light-dark(#0000000f, #00000000);
+
+  --shadow-menu: 0 1px 1px #00000005, 0 4px 8px -4px #0000000a, 0 16px 24px -8px #0000000f;
+  --shadow-modal: 0 1px 1px #00000005, 0 8px 16px -4px #0000000a, 0 24px 32px -8px #0000000f;
+}
+
+:root {
+  color-scheme: light dark;
+}
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
+}
+
+/* 换主题时整页淡入淡出，浏览器在这期间不理会点击，所以不能更长。 */
+::view-transition-group(root) {
+  animation-duration: 200ms;
+}
+
+@layer base {
+  body {
+    background: var(--color-background-200);
+    color: var(--color-gray-1000);
+    font-size: 0.875rem;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+  button,
+  select,
+  summary {
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-blue-700);
+    outline-offset: 2px;
+  }
+  ::selection {
+    background: var(--color-gray-1000);
+    color: var(--color-background-100);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after,
+    ::backdrop {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+    /* 转圈停住以后看不出在加载，所以它照常转，只是慢一些。 */
+    .animate-spin {
+      animation-duration: 2s !important;
+    }
+  }
+}

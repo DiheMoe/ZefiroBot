@@ -1,0 +1,221 @@
+.markdown {
+  font-size: 16px;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+.markdown > :first-child { margin-top: 0; }
+.markdown > :last-child { margin-bottom: 0; }
+
+.markdown :is(p, ul, ol, blockquote, hr, figure, aside, details, .code-block, .table-scroll, .katex-block) {
+  margin: 0 0 1em;
+}
+.markdown :is(h1, h2, h3, h4, h5, h6) {
+  margin: 1.6em 0 0.6em;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.markdown h1 { font-size: 1.6em; }
+.markdown h2 { font-size: 1.35em; }
+.markdown h3 { font-size: 1.15em; }
+.markdown h4 { font-size: 1em; }
+.markdown :is(h5, h6) { font-size: 0.9em; color: var(--color-gray-900); }
+.markdown :is(h1, h2) {
+  padding-bottom: 0.3em;
+  border-bottom: 1px solid var(--color-gray-400);
+}
+
+.markdown :is(ul, ol) { padding-left: 1.6em; }
+.markdown ul { list-style: disc; }
+.markdown ul ul { list-style: circle; }
+.markdown ul ul ul { list-style: square; }
+.markdown ol { list-style: decimal; }
+.markdown li + li { margin-top: 0.25em; }
+.markdown li > :is(ul, ol, p) { margin: 0.25em 0 0; }
+.markdown .contains-task-list { list-style: none; padding-left: 0.2em; }
+.markdown .task-list-item-checkbox { margin: 0 0.5em 0.2em 0; vertical-align: middle; }
+
+.markdown a {
+  color: var(--color-blue-900);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.markdown :is(strong, b) { font-weight: 600; }
+.markdown :is(del, s) { color: var(--color-gray-900); }
+.markdown :is(u, ins) { text-underline-offset: 2px; }
+.markdown kbd {
+  padding: 0.1em 0.4em;
+  border: 1px solid var(--color-gray-400);
+  border-bottom-width: 2px;
+  border-radius: 5px;
+  background: var(--color-background-200);
+  font-family: var(--font-mono);
+  font-size: 0.82em;
+}
+.markdown mark {
+  padding: 0 0.2em;
+  border-radius: 3px;
+  background: var(--color-amber-400);
+  color: inherit;
+}
+.markdown blockquote {
+  padding: 0 1em;
+  border-left: 4px solid var(--color-gray-400);
+  color: var(--color-gray-900);
+}
+.markdown hr {
+  border: 0;
+  border-top: 1px solid var(--color-gray-400);
+}
+
+.markdown :not(pre) > code {
+  padding: 0.15em 0.4em;
+  border-radius: 4px;
+  background: var(--color-gray-200);
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  overflow-wrap: anywhere;
+}
+
+.code-block {
+  overflow: hidden;
+  border: 1px solid var(--color-gray-400);
+  border-radius: 8px;
+  background: var(--color-background-200);
+}
+.code-bar {
+  display: flex;
+  align-items: center;
+  padding: 4px 4px 4px 12px;
+  border-bottom: 1px solid var(--color-gray-400);
+  color: var(--color-gray-900);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.code-copy {
+  margin-left: auto;
+  padding: 2px 10px;
+  border-radius: 6px;
+}
+.code-copy:hover { background: var(--color-gray-alpha-200); }
+/* Shiki 把浅色主题的颜色写在 style 属性里，深色主题的颜色放在 --shiki-dark 变量里，所以要用 !important 盖过 style 属性。 */
+.code-block pre {
+  margin: 0;
+  padding: 12px 14px;
+  overflow-x: auto;
+  background: transparent !important;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+/* 什么时候用深色要和 style.css 里 color-scheme 的规则一样，否则代码的颜色和页面的底色对不上。 */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme='light']) :is(.shiki, .shiki span) {
+    color: var(--shiki-dark) !important;
+  }
+}
+:root[data-theme='dark'] :is(.shiki, .shiki span) {
+  color: var(--shiki-dark) !important;
+}
+
+.table-scroll { overflow-x: auto; }
+.markdown table {
+  border-collapse: collapse;
+  font-size: 0.9375em;
+}
+/* 中文可以在任意两个字之间换行，不给最小宽度的话，窄屏上的表格会被挤成一列一个字，而不是横向滚动。 */
+.markdown :is(th, td) {
+  min-width: 6em;
+  padding: 6px 12px;
+  border: 1px solid var(--color-gray-400);
+  vertical-align: top;
+}
+.markdown th {
+  background: var(--color-background-200);
+  font-weight: 600;
+  text-align: start;
+}
+
+.markdown .katex-block {
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+
+.diagram {
+  padding: 12px;
+  border: 1px solid var(--color-gray-400);
+  border-radius: 8px;
+}
+.diagram-source {
+  margin: 0;
+  color: var(--color-gray-900);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.diagram-output { width: 100%; }
+/* 只给 Mermaid 加滚动条。
+   ECharts 按容器的宽度画图，滚动条出现后容器变窄，图和容器的宽度会对不上。 */
+[data-diagram='mermaid'] > .diagram-output { overflow-x: auto; }
+.diagram-output > svg {
+  display: block;
+  margin: 0 auto;
+}
+
+.callout {
+  padding: 10px 14px;
+  border-left: 4px solid var(--callout);
+  border-radius: 6px;
+  background: var(--color-background-200);
+}
+.callout-note { --callout: var(--color-blue-900); }
+.callout-tip { --callout: var(--color-green-900); }
+.callout-important { --callout: var(--color-purple-900); }
+.callout-warning { --callout: var(--color-amber-900); }
+.callout-caution { --callout: var(--color-red-900); }
+.callout-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 4px;
+  color: var(--callout);
+  font-weight: 600;
+}
+.callout-body > :last-child { margin-bottom: 0; }
+
+.markdown details {
+  padding: 0 14px;
+  border: 1px solid var(--color-gray-400);
+  border-radius: 8px;
+}
+.markdown summary {
+  margin: 0 -14px;
+  padding: 8px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.markdown details[open] > summary {
+  margin-bottom: 12px;
+  border-bottom: 1px solid var(--color-gray-400);
+}
+
+/* SVG 里没有写颜色的文字和线条是黑色的，所以深色页面上也用白底，否则看不见。 */
+.markdown .svg {
+  max-width: 100%;
+  height: auto;
+  background: #fff;
+}
+.svg-figure > .svg {
+  margin: 0 auto;
+  border-radius: 8px;
+}
+.markdown :not(.svg-figure) > .svg {
+  display: inline-block;
+  vertical-align: middle;
+}
+.markdown :not(.svg-figure) > .svg-icon { height: 1.1em; }
+
+.markdown .footnotes {
+  color: var(--color-gray-900);
+  font-size: 0.875em;
+}

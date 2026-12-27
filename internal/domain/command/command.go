@@ -1,0 +1,36 @@
+// Package command 是平台自己的命令名，用例和 QQ 入口都用这里的常量，这样改名时两边不会对不上。
+// Agent 的系统提示里有这些名字，改名会让已有会话的缓存失效。
+package command
+
+const (
+	Ping            = "ping"
+	Version         = "version"
+	Whoami          = "whoami"
+	ResetPassword   = "重置密码"
+	ConfirmReset    = "确认重置"
+	ListPlugins     = "插件列表"
+	Enable          = "启用"
+	Disable         = "关闭"
+	Help            = "帮助"
+	EnableGlobally  = "全局启用"
+	DisableGlobally = "全局关闭"
+	Ban             = "封禁"
+	Unban           = "解封"
+	ConfirmTask     = "确认任务"
+	CancelTask      = "取消任务"
+	TaskResult      = "查看任务结果"
+	NewConversation = "新对话"
+	Stop            = "停止"
+	Model           = "模型"
+	CompactionModel = "压缩模型"
+	FallbackModel   = "备用模型"
+	Price           = "价格"
+	Effort          = "思考"
+	Persona         = "人设"
+	Context         = "上下文"
+	Memory          = "记忆"
+	WorkspaceMemory = "群记忆"
+	GlobalMemory    = "全局记忆"
+	Usage           = "用量"
+	Budget          = "预算"
+)

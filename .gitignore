@@ -1,0 +1,9 @@
+/zefiro
+/zefiro.exe
+/zefiro-runner
+/zefiro-runner.exe
+/zefiro-script
+/zefiro-script.exe
+
+.env
+compose.override.yaml

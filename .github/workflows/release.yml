@@ -72,3 +72,13 @@ jobs:
     with:
       version: ${{ needs.version.outputs.version }}
       push: true
+
+  deploy:
+    needs: [version, chart]
+    if: github.repository == 'DiheMoe/ZefiroBot' && !contains(needs.version.outputs.version, '-')
+    permissions: {}
+    uses: ./.github/workflows/cd.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+    secrets:
+      K3S_KUBECONFIG: ${{ secrets.K3S_KUBECONFIG }}

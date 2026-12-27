@@ -1,0 +1,63 @@
+name: cd
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+    secrets:
+      K3S_KUBECONFIG:
+        required: true
+
+permissions: {}
+
+concurrency:
+  group: cd
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Configure k3s access
+        env:
+          K3S_KUBECONFIG: ${{ secrets.K3S_KUBECONFIG }}
+        run: |
+          set -euo pipefail
+          umask 077
+          export KUBECONFIG="$RUNNER_TEMP/kubeconfig"
+          printf '%s\n' "$K3S_KUBECONFIG" > "$KUBECONFIG"
+          server=$(kubectl config view --minify --output 'jsonpath={.clusters[0].cluster.server}')
+          server=${server#https://}
+          echo "::add-mask::${server%:*}"
+          echo "KUBECONFIG=$KUBECONFIG" >> "$GITHUB_ENV"
+      - name: Upgrade release
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          repo=$(printf '%s' "$GITHUB_REPOSITORY" | tr '[:upper:]' '[:lower:]')
+          helm upgrade zefiro "oci://ghcr.io/${repo}/charts/zefiro" \
+            --version "$VERSION" \
+            --namespace zefiro \
+            --reset-then-reuse-values \
+            --atomic \
+            --wait \
+            --timeout 6m
+      - name: Verify running version
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          pods=$(kubectl get pods --namespace zefiro \
+            --selector app.kubernetes.io/instance=zefiro,app.kubernetes.io/component=serve \
+            --output 'go-template={{range .items}}{{if not .metadata.deletionTimestamp}}{{.metadata.name}}{{"\n"}}{{end}}{{end}}')
+          [ -n "$pods" ] || { echo "no running serve pods"; exit 1; }
+          for pod in $pods; do
+            running=$(kubectl get --raw "/api/v1/namespaces/zefiro/pods/${pod}:9090/proxy/version")
+            echo "$pod $running"
+            jq --exit-status --arg version "$VERSION" --arg commit "$GITHUB_SHA" \
+              '.version == $version and .commit == $commit' <<< "$running" > /dev/null
+          done

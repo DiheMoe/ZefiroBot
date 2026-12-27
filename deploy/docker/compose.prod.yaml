@@ -1,0 +1,263 @@
+x-json-file: &json-file
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+x-journald: &journald
+  driver: journald
+  options:
+    labels: com.docker.compose.service
+
+services:
+  traefik:
+    image: traefik:v3.7.20
+    restart: unless-stopped
+    command:
+      - --providers.docker=true
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.network=proxy
+      - --providers.file.filename=/etc/traefik/downloads.yaml
+      - --entrypoints.web.address=:80
+      - --entrypoints.web.http.redirections.entrypoint.to=websecure
+      - --entrypoints.web.http.redirections.entrypoint.scheme=https
+      - --entrypoints.web.http.redirections.entrypoint.permanent=true
+      - --entrypoints.websecure.address=:443
+      - --entrypoints.websecure.http.tls.certresolver=letsencrypt
+      - --certificatesresolvers.letsencrypt.acme.email=${ACME_EMAIL}
+      - --certificatesresolvers.letsencrypt.acme.storage=/letsencrypt/acme.json
+      - --certificatesresolvers.letsencrypt.acme.httpchallenge.entrypoint=web
+      - --ping=true
+      - --log.format=json
+      - --accesslog=true
+      - --accesslog.format=json
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - letsencrypt:/letsencrypt
+    configs:
+      - source: downloads
+        target: /etc/traefik/downloads.yaml
+    networks:
+      - proxy
+    healthcheck:
+      test: ["CMD", "traefik", "healthcheck", "--ping"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    security_opt:
+      - no-new-privileges:true
+    logging: *json-file
+
+  serve:
+    environment:
+      ZEFIRO_PUBLIC_URL: https://${ZEFIRO_DOMAIN}
+    networks:
+      - proxy
+      - monitoring
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.serve.loadbalancer.server.port=8080
+      - traefik.http.routers.serve.rule=Host(`${ZEFIRO_DOMAIN}`) && Path(`/callback`)
+      - traefik.http.routers.serve.entrypoints=websecure
+      - traefik.http.routers.serve.service=serve
+      - traefik.http.routers.runner.rule=Host(`${ZEFIRO_DOMAIN}`) && PathPrefix(`/api/runner/v1/`)
+      - traefik.http.routers.runner.entrypoints=websecure
+      - traefik.http.routers.runner.service=serve
+      - traefik.http.routers.webapi.rule=Host(`${ZEFIRO_DOMAIN}`) && PathPrefix(`/api/web/v1/`)
+      - traefik.http.routers.webapi.entrypoints=websecure
+      - traefik.http.routers.webapi.service=serve
+      - traefik.http.routers.webapi.observability.accesslogs=false
+      - traefik.http.services.serve.loadbalancer.healthcheck.path=/readyz
+      - traefik.http.services.serve.loadbalancer.healthcheck.port=9090
+      - traefik.http.services.serve.loadbalancer.healthcheck.interval=1s
+      - traefik.http.services.serve.loadbalancer.healthcheck.timeout=1s
+    logging: *journald
+
+  web:
+    networks:
+      - proxy
+    labels:
+      - traefik.enable=true
+      - traefik.http.services.web.loadbalancer.server.port=8080
+      - traefik.http.routers.viewer.rule=Host(`${ZEFIRO_DOMAIN}`) && (Method(`GET`) || Method(`HEAD`))
+      - traefik.http.routers.viewer.entrypoints=websecure
+      - traefik.http.routers.viewer.priority=1
+      - traefik.http.routers.viewer.service=web
+      - traefik.http.routers.viewer.observability.accesslogs=false
+
+  script:
+    logging: *journald
+
+  migrate:
+    logging: *journald
+
+  garage:
+    networks:
+      - proxy
+
+  prometheus:
+    image: prom/prometheus:v3.17.0
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yaml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --storage.tsdb.retention.size=1GB
+      - --log.format=json
+    ports:
+      - "127.0.0.1:9090:9090"
+    configs:
+      - source: prometheus
+        target: /etc/prometheus/prometheus.yaml
+      - source: alerts
+        target: /etc/prometheus/alerts.yaml
+      - source: alerts-host
+        target: /etc/prometheus/alerts-host.yaml
+    volumes:
+      - prometheus-data:/prometheus
+    networks:
+      - monitoring
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/-/ready"]
+      start_period: 60s
+      start_interval: 1s
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    mem_limit: 256m
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *json-file
+
+  alertmanager:
+    image: prom/alertmanager:v0.35.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yaml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+      - --log.format=json
+    ports:
+      - "127.0.0.1:9093:9093"
+    configs:
+      - source: alertmanager
+        target: /etc/alertmanager/alertmanager.yaml
+    volumes:
+      - alertmanager-data:/alertmanager
+    networks:
+      - monitoring
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9093/-/ready"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 30s
+      timeout: 3s
+      retries: 3
+    mem_limit: 128m
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *json-file
+
+  alertmail:
+    image: ghcr.io/dihemoe/zefirobot/server:${ZEFIRO_VERSION}
+    command: alertmail
+    restart: unless-stopped
+    environment:
+      DATABASE_HOST: ${DATABASE_HOST}
+      DATABASE_PORT: ${DATABASE_PORT}
+      DATABASE_USERNAME: ${DATABASE_USERNAME}
+      DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      DATABASE_NAME: ${DATABASE_NAME}
+      DATABASE_SSLMODE: ${DATABASE_SSLMODE}
+      ZEFIRO_LOG_LEVEL: ${ZEFIRO_LOG_LEVEL}
+      ZEFIRO_SECRET_KEY: ${ZEFIRO_SECRET_KEY}
+    networks:
+      - db
+      - monitoring
+    mem_limit: 64m
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *journald
+
+  node-exporter:
+    image: prom/node-exporter:v1.13.1
+    restart: unless-stopped
+    command:
+      - --path.rootfs=/host
+      - --collector.disable-defaults
+      - --collector.filesystem
+      - --collector.meminfo
+      - --collector.loadavg
+      - --log.format=json
+    volumes:
+      - /:/host:ro,rslave
+    networks:
+      - monitoring
+    mem_limit: 64m
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *json-file
+
+networks:
+  proxy:
+    name: proxy
+  monitoring:
+    name: zefiro-monitoring
+
+configs:
+  downloads:
+    content: |
+      {{ with urlParse "${OBJECT_STORAGE_PUBLIC_URL}" }}
+      {{ if and .hostname (eq "${OBJECT_STORAGE_ENDPOINT}" "http://garage:3900") }}
+      http:
+        routers:
+          downloads:
+            rule: Host(`{{ .hostname }}`) && PathPrefix(`/downloads/`)
+            entryPoints: [websecure]
+            service: downloads
+            middlewares: [downloads]
+            observability:
+              accessLogs: false
+        services:
+          downloads:
+            loadBalancer:
+              servers:
+                - url: http://garage:3902
+        middlewares:
+          downloads:
+            headers:
+              customRequestHeaders:
+                Host: ${OBJECT_STORAGE_BUCKET}
+              contentTypeNosniff: true
+      {{ end }}
+      {{ end }}
+  prometheus:
+    file: prometheus.yaml
+  alerts:
+    file: alerts.yaml
+  alerts-host:
+    file: alerts-host.yaml
+  alertmanager:
+    file: alertmanager.yaml
+
+volumes:
+  letsencrypt:
+  prometheus-data:
+  alertmanager-data:

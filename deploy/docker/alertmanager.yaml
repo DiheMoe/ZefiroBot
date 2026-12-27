@@ -1,0 +1,9 @@
+route:
+  receiver: alertmail
+  group_by: [alertname]
+  repeat_interval: 12h
+
+receivers:
+  - name: alertmail
+    webhook_configs:
+      - url: http://alertmail:9090/alerts

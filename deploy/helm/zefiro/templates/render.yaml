@@ -1,0 +1,78 @@
+{{- if .Values.render.enabled }}
+{{- $labels := include "zefiro.labels" (list . "render") }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-render
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  selector:
+    matchLabels:
+      {{- $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- $labels | nindent 8 }}
+    spec:
+      {{- include "zefiro.podDefaults" . | nindent 6 }}
+      shareProcessNamespace: true
+      containers:
+        - name: render
+          image: {{ .Values.render.image }}
+          env:
+            - name: ZFOLIO_API_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.secretName }}
+                  key: ZEFIRO_RENDER_API_KEY
+            - name: ZFOLIO_CONCURRENCY
+              value: "1"
+            - name: ZFOLIO_ALLOW_REMOTE_IMAGES
+              value: "false"
+            - name: ZFOLIO_ENABLE_DOCS
+              value: "false"
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: ops
+              containerPort: 9090
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: ops
+            periodSeconds: 5
+            timeoutSeconds: 5
+          lifecycle:
+            preStop:
+              sleep:
+                seconds: 5
+          resources:
+            {{- toYaml .Values.render.resources | nindent 12 }}
+          securityContext:
+            runAsUser: 999
+            {{- include "zefiro.containerSecurity" . | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-render
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  selector:
+    {{- $labels | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+{{ include "zefiro.isolate" (list . "render" "http") }}
+{{- end }}

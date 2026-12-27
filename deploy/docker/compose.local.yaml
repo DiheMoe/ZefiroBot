@@ -1,0 +1,25 @@
+services:
+  serve:
+    image: ghcr.io/dihemoe/zefirobot/server:local
+    pull_policy: never
+    build:
+      context: ../..
+      dockerfile: cmd/zefiro/Dockerfile
+
+  migrate:
+    image: ghcr.io/dihemoe/zefirobot/server:local
+    pull_policy: never
+
+  web:
+    image: ghcr.io/dihemoe/zefirobot/web:local
+    pull_policy: never
+    build:
+      context: ../..
+      dockerfile: web/Dockerfile
+
+  script:
+    image: ghcr.io/dihemoe/zefirobot/script:local
+    pull_policy: never
+    build:
+      context: ../..
+      dockerfile: cmd/zefiro-script/Dockerfile

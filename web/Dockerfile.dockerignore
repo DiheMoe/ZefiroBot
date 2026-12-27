@@ -1,0 +1,10 @@
+*
+!web
+web/node_modules
+web/dist
+web/.gitignore
+web/Dockerfile
+web/Dockerfile.dockerignore
+web/eslint.config.mjs
+web/src/**/*.test.ts
+web/src/**/*.test.tsx

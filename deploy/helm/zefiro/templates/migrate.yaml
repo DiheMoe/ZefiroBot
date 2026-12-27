@@ -1,0 +1,41 @@
+{{- $labels := include "zefiro.labels" (list . "migrate") }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: {{ .Release.Name }}-migrate
+  labels:
+    {{- $labels | nindent 4 }}
+  annotations:
+    helm.sh/hook: pre-install,pre-upgrade
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+    helm.sh/hook-output-log-policy: hook-failed
+spec:
+  backoffLimit: 2
+  template:
+    metadata:
+      labels:
+        {{- $labels | nindent 8 }}
+    spec:
+      {{- include "zefiro.podDefaults" . | nindent 6 }}
+      restartPolicy: Never
+      containers:
+        - name: migrate
+          image: {{ include "zefiro.image" (list . "server") }}
+          args: ["migrate"]
+          env:
+            {{- range $name, $value := .Values.config }}
+            {{- if or (hasPrefix "DATABASE_" $name) (hasPrefix "OBJECT_STORAGE_" $name) (eq $name "ZEFIRO_LOG_LEVEL") }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            {{- end }}
+            {{- range $name := list "DATABASE_PASSWORD" "OBJECT_STORAGE_ACCESS_KEY_ID" "OBJECT_STORAGE_SECRET_ACCESS_KEY" }}
+            - name: {{ $name }}
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $.Values.secretName }}
+                  key: {{ $name }}
+                  optional: true
+            {{- end }}
+          securityContext:
+            {{- include "zefiro.containerSecurity" . | nindent 12 }}

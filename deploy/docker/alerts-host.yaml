@@ -1,0 +1,20 @@
+groups:
+  - name: host
+    rules:
+      - alert: DiskAlmostFull
+        expr: node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"} < 0.1
+        for: 10m
+        annotations:
+          summary: 服务器的磁盘只剩 {{ $value | humanizePercentage }}
+
+      - alert: MemoryAlmostFull
+        expr: node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes < 0.1
+        for: 10m
+        annotations:
+          summary: 服务器的可用内存只剩 {{ $value | humanizePercentage }}
+
+      - alert: MetricsMissing
+        expr: up == 0
+        for: 10m
+        annotations:
+          summary: 抓不到 {{ $labels.job }} 的指标，和它有关的告警都不会响

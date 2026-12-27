@@ -1,0 +1,58 @@
+name: zefiro-runner
+services:
+  runner:
+    image: ghcr.io/dihemoe/zefirobot/runner:local
+    pull_policy: never
+    build:
+      context: ../..
+      dockerfile: sandbox/Dockerfile
+      args:
+        VERSION: ${ZEFIRO_RUNNER_VERSION:?缺少 ZEFIRO_RUNNER_VERSION}
+    command: run
+    init: true
+    restart: unless-stopped
+    user: "1000:1000"
+    environment:
+      ZEFIRO_LOG_LEVEL: ${ZEFIRO_LOG_LEVEL}
+      ZEFIRO_RUNNER_URL: ${ZEFIRO_RUNNER_URL}
+      ZEFIRO_RUNNER_TOKEN: ${ZEFIRO_RUNNER_TOKEN}
+      ZEFIRO_RUNNER_ID: ${ZEFIRO_RUNNER_ID}
+      ZEFIRO_RUNNER_REPOS: ${ZEFIRO_RUNNER_REPOS}
+      ZEFIRO_RUNNER_DATA_DIR: ${ZEFIRO_RUNNER_DATA_DIR}
+      ZEFIRO_RUNNER_CONCURRENCY: ${ZEFIRO_RUNNER_CONCURRENCY}
+      ZEFIRO_RUNNER_IDLE_TIMEOUT: ${ZEFIRO_RUNNER_IDLE_TIMEOUT}
+      ZEFIRO_RUNNER_MAX_DURATION: ${ZEFIRO_RUNNER_MAX_DURATION}
+      ZEFIRO_RUNNER_MODEL: ${ZEFIRO_RUNNER_MODEL}
+      ZEFIRO_RUNNER_EFFORT: ${ZEFIRO_RUNNER_EFFORT}
+      CLAUDE_CODE_OAUTH_TOKEN: ${CLAUDE_CODE_OAUTH_TOKEN:?缺少 CLAUDE_CODE_OAUTH_TOKEN}
+    volumes:
+      - ${ZEFIRO_RUNNER_DATA_DIR:?缺少 ZEFIRO_RUNNER_DATA_DIR}:${ZEFIRO_RUNNER_DATA_DIR}
+      - ${ZEFIRO_RUNNER_REPOS_DIR:?缺少 ZEFIRO_RUNNER_REPOS_DIR}:${ZEFIRO_RUNNER_REPOS_DIR}:ro
+      - gomod:/var/cache/zefiro/gomod:ro
+      - gocache:/var/cache/zefiro/gocache:ro
+      - npm:/var/cache/zefiro/npm:ro
+    tmpfs:
+      - /run/zefiro:uid=1000,gid=1000,mode=0700
+    stop_grace_period: 20m
+    read_only: true
+    cap_drop:
+      - ALL
+    cgroup: private
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:../../sandbox/seccomp.json
+      - systempaths=unconfined
+      - writable-cgroups=true
+      - apparmor=unconfined
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+volumes:
+  gomod:
+    name: zefiro-sandbox-gomod
+  gocache:
+    name: zefiro-sandbox-gocache
+  npm:
+    name: zefiro-sandbox-npm

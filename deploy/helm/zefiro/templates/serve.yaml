@@ -1,0 +1,88 @@
+{{- $labels := include "zefiro.labels" (list . "serve") }}
+{{- $domain := required "缺少 domain" .Values.domain }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-serve
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  replicas: {{ .Values.serve.replicas }}
+  selector:
+    matchLabels:
+      {{- $labels | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- $labels | nindent 8 }}
+    spec:
+      {{- include "zefiro.podDefaults" . | nindent 6 }}
+      containers:
+        - name: serve
+          image: {{ include "zefiro.image" (list . "server") }}
+          args: ["serve"]
+          envFrom:
+            - secretRef:
+                name: {{ .Values.secretName }}
+          env:
+            {{- range $name, $value := .Values.config }}
+            - name: {{ $name }}
+              value: {{ $value | quote }}
+            {{- end }}
+            - name: ZEFIRO_PUBLIC_URL
+              value: https://{{ $domain }}
+            {{- if .Values.render.enabled }}
+            - name: ZEFIRO_RENDER_URL
+              value: http://{{ .Release.Name }}-render:8080
+            {{- end }}
+            {{- if .Values.script.enabled }}
+            - name: ZEFIRO_SCRIPT_ADDR
+              value: {{ .Release.Name }}-script:8090
+            {{- end }}
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: ops
+              containerPort: 9090
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: ops
+            periodSeconds: 2
+            timeoutSeconds: 2
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: ops
+            initialDelaySeconds: 30
+            timeoutSeconds: 3
+          resources:
+            {{- toYaml .Values.serve.resources | nindent 12 }}
+          securityContext:
+            {{- include "zefiro.containerSecurity" . | nindent 12 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Release.Name }}-serve
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  selector:
+    {{- $labels | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ .Release.Name }}-serve
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      {{- $labels | nindent 6 }}

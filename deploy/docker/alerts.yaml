@@ -1,0 +1,72 @@
+groups:
+  - name: zefiro
+    rules:
+      - alert: ZefiroDown
+        expr: absent(zefiro_ready == 1)
+        for: 2m
+        annotations:
+          summary: 没有一个就绪的主程序，机器人收不到消息
+
+      - alert: ZefiroNotReady
+        expr: zefiro_ready == 0
+        for: 5m
+        annotations:
+          summary: 主程序 {{ $labels.instance }} 一直没有就绪
+          description: 多半是连不上数据库，或者数据库迁移没有运行完，原因在它的日志“依赖检查未通过”里。
+
+      - alert: ZefiroRestarting
+        expr: changes(process_start_time_seconds{job="zefiro"}[30m]) >= 3
+        annotations:
+          summary: 主程序 {{ $labels.instance }} 半小时里重启了 {{ $value }} 次
+
+      - alert: ZefiroErrorLogged
+        expr: sum by (component) (increase(zefiro_log_records_total{level="error"}[10m])) > 0
+        annotations:
+          summary: 主程序的 {{ $labels.component }} 写了 error 日志
+          description: error 日志表示丢了数据、漏发了消息或者程序有缺陷，按 level 为 ERROR 查日志。
+
+      - alert: ZefiroLLMFailing
+        expr: |
+          sum by (model) (increase(zefiro_llm_calls_total{result!~"ok|canceled|refused"}[15m])) >= 2
+          unless sum by (model) (increase(zefiro_llm_calls_total{result="ok"}[15m])) > 0
+        annotations:
+          summary: 模型 {{ $labels.model }} 连续调用失败，15 分钟里没有一次成功
+
+      - alert: ZefiroServiceFailing
+        expr: |
+          sum by (service) (increase(zefiro_service_calls_total{result!~"ok|canceled|refused|rejected"}[15m])) >= 3
+          unless sum by (service) (increase(zefiro_service_calls_total{result="ok"}[15m])) > 0
+        annotations:
+          summary: 外部服务 {{ $labels.service }} 连续调用失败，15 分钟里没有一次成功
+
+      - alert: ZefiroKeyOrQuota
+        expr: sum by (service, result) (increase(zefiro_service_calls_total{result=~"key|quota"}[1h])) > 0
+        annotations:
+          summary: '{{ $labels.service }} 的{{ if eq $labels.result "key" }} key 无效{{ else }}额度用完了{{ end }}'
+          description: '{{ if eq $labels.service "qq" }}检查 QQ_APP_ID 和 QQ_APP_SECRET，平台没有发给机器人 access token。{{ else }}在网页的“机器人设置”页上换 key，或者去服务商那里充值。{{ end }}'
+
+      - alert: ZefiroJobFailing
+        expr: |
+          (
+            sum by (plugin, job) (increase(zefiro_job_runs_total{result="error"}[30m])) >= 3
+            unless sum by (plugin, job) (increase(zefiro_job_runs_total{result="ok"}[30m])) > 0
+          )
+          or
+          (
+            sum by (plugin, job) (increase(zefiro_job_runs_total{result="error"}[4h])) >= 3
+            unless sum by (plugin, job) (increase(zefiro_job_runs_total{result="ok"}[4h])) > 0
+          )
+        annotations:
+          summary: 定时工作 {{ $labels.plugin }}/{{ $labels.job }} 一直失败
+
+      - alert: ZefiroCallbackFailing
+        expr: sum(increase(zefiro_http_requests_total{handler="callback",code=~"5.."}[10m])) >= 2
+        annotations:
+          summary: 主程序没有收下 QQ 推来的消息
+          description: QQ 会重推几次，一直收不下来时消息会丢。
+
+      - alert: ZefiroDatabaseConnectionsExhausted
+        expr: zefiro_db_connections_in_use >= zefiro_db_connections_max
+        for: 5m
+        annotations:
+          summary: 主程序 {{ $labels.instance }} 的数据库连接用满了

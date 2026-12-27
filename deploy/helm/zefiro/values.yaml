@@ -1,0 +1,88 @@
+# 部署相关
+domain: ""                                      # 机器人对外的域名
+secretName: zefiro                              # 存放密钥的 Secret 名称
+
+# 镜像相关
+image:
+  registry: ghcr.io/dihemoe/zefirobot           # 镜像仓库
+  tag: 0.1.0                                    # 部署的版本号
+imagePullSecrets: []                            # 拉取私有镜像用的 Secret
+
+# 主程序的环境变量, 值都要写成字符串
+config:
+  # Zefiro 相关
+  ZEFIRO_LOG_LEVEL: info                        # 日志等级
+  ZEFIRO_SUPER_USERS: ""                        # 超级用户的 OpenID
+  ZEFIRO_USER_AGENT: ZefiroBot/0.1.0            # 自定义请求头的 User-Agent
+
+  # QQ 机器人相关
+  QQ_APP_ID: ""                                 # 机器人的 AppID
+
+  # 数据库相关
+  DATABASE_HOST: ""                             # 数据库主机
+  DATABASE_PORT: "5432"                         # 数据库端口
+  DATABASE_USERNAME: zefiro                     # 数据库用户名
+  DATABASE_NAME: zefiro                         # 数据库名称
+  DATABASE_SSLMODE: prefer                      # SSL 模式
+
+  # 对象存储相关
+  OBJECT_STORAGE_ENDPOINT: ""                   # AWS S3 兼容的对象存储服务端点
+  OBJECT_STORAGE_REGION: ""                     # 区域
+  OBJECT_STORAGE_BUCKET: ""                     # 存储桶名称
+  OBJECT_STORAGE_PATH_STYLE: "false"            # 使用路径风格访问对象存储
+  OBJECT_STORAGE_PUBLIC_URL: ""                 # 公网访问的 Base URL
+
+# 公网访问相关
+ingress:
+  enabled: true                                 # 是否创建 Ingress
+  className: ""                                 # IngressClass 名称
+  tlsSecretName: zefiro-tls                     # 存放证书的 Secret 名称
+  annotations: {}                               # 所有 Ingress 的注解
+  webAnnotations: {}                            # 只加在网页 Ingress 上的注解
+
+# 主程序相关
+serve:
+  replicas: 2                                   # serve 的副本数
+  resources:
+    requests:
+      cpu: 100m
+      memory: 128Mi
+    limits:
+      memory: 1Gi                               # 不要低于 768Mi
+
+# 网页相关
+web:
+  replicas: 2                                   # web 的副本数
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi
+
+# 渲染服务相关
+render:
+  enabled: false                                # 是否部署渲染服务 zfolio
+  image: ghcr.io/dihemoe/zfolio:0.3.0           # zfolio 的镜像
+  resources:
+    requests:
+      cpu: 100m
+      memory: 384Mi
+    limits:
+      memory: 1Gi
+
+# PTC 相关
+script:
+  enabled: false                                # 是否部署 zefiro-script 服务
+  resources:
+    requests:
+      cpu: 50m
+      memory: 32Mi
+    limits:
+      cpu: 500m
+      memory: 256Mi
+
+# 监控相关
+monitoring:
+  enabled: false                                # 是否创建 PodMonitor 和告警规则
+  labels: {}                                    # 这两个资源的标签

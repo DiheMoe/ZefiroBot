@@ -1,0 +1,16 @@
+*
+!go.mod
+!go.sum
+!cmd
+!internal
+!protocol
+!sandbox
+cmd/*/Dockerfile
+sandbox/*
+!sandbox/rules.md
+!sandbox/task.sh
+**/sqlc.yaml
+**/queries
+**/*_test.go
+**/testdata
+!internal/script/*_test.go

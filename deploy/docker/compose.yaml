@@ -1,0 +1,241 @@
+name: zefiro
+
+x-database-env: &database-env
+  DATABASE_HOST: ${DATABASE_HOST}
+  DATABASE_PORT: ${DATABASE_PORT}
+  DATABASE_USERNAME: ${DATABASE_USERNAME}
+  DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+  DATABASE_NAME: ${DATABASE_NAME}
+  DATABASE_SSLMODE: ${DATABASE_SSLMODE}
+
+x-object-storage-env: &object-storage-env
+  OBJECT_STORAGE_ENDPOINT: ${OBJECT_STORAGE_ENDPOINT}
+  OBJECT_STORAGE_REGION: ${OBJECT_STORAGE_REGION}
+  OBJECT_STORAGE_BUCKET: ${OBJECT_STORAGE_BUCKET}
+  OBJECT_STORAGE_ACCESS_KEY_ID: ${OBJECT_STORAGE_ACCESS_KEY_ID}
+  OBJECT_STORAGE_SECRET_ACCESS_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY}
+  OBJECT_STORAGE_PATH_STYLE: ${OBJECT_STORAGE_PATH_STYLE}
+  OBJECT_STORAGE_PUBLIC_URL: ${OBJECT_STORAGE_PUBLIC_URL}
+
+x-zefiro-env: &zefiro-env
+  <<: [*database-env, *object-storage-env]
+  ZEFIRO_LOG_LEVEL: ${ZEFIRO_LOG_LEVEL}
+  ZEFIRO_SUPER_USERS: ${ZEFIRO_SUPER_USERS}
+  ZEFIRO_USER_AGENT: ${ZEFIRO_USER_AGENT}
+  QQ_APP_ID: ${QQ_APP_ID}
+  QQ_APP_SECRET: ${QQ_APP_SECRET}
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+services:
+  serve:
+    image: ghcr.io/dihemoe/zefirobot/server:${ZEFIRO_VERSION}
+    command: serve
+    restart: unless-stopped
+    environment:
+      <<: *zefiro-env
+      ZEFIRO_SECRET_KEY: ${ZEFIRO_SECRET_KEY}
+      ZEFIRO_SCRIPT_ADDR: ${ZEFIRO_SCRIPT_ADDR}
+      ZEFIRO_RUNNER_TOKEN: ${ZEFIRO_RUNNER_TOKEN}
+      ZEFIRO_RENDER_URL: ${ZEFIRO_RENDER_URL}
+      ZEFIRO_RENDER_API_KEY: ${ZEFIRO_RENDER_API_KEY}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    networks:
+      - db
+      - storage
+      - render
+      - script
+    deploy:
+      replicas: ${ZEFIRO_SERVE_REPLICAS}
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  web:
+    image: ghcr.io/dihemoe/zefirobot/web:${ZEFIRO_VERSION}
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:9090/healthz"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  migrate:
+    image: ghcr.io/dihemoe/zefirobot/server:${ZEFIRO_VERSION}
+    command: migrate
+    environment:
+      <<: [*database-env, *object-storage-env]
+      ZEFIRO_LOG_LEVEL: ${ZEFIRO_LOG_LEVEL}
+    depends_on:
+      postgres:
+        condition: service_healthy
+        required: false
+      garage:
+        condition: service_healthy
+        required: false
+    networks:
+      - db
+      - storage
+    healthcheck:
+      disable: true
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  postgres:
+    image: postgres:18.7-alpine
+    restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=32MB"]
+    environment:
+      POSTGRES_USER: ${DATABASE_USERNAME}
+      POSTGRES_PASSWORD: ${DATABASE_PASSWORD}
+      POSTGRES_DB: ${DATABASE_NAME}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    networks:
+      - db
+    healthcheck:
+      test: ["CMD", "pg_isready", "--host=127.0.0.1", "--username=${DATABASE_USERNAME}", "--dbname=${DATABASE_NAME}"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    logging: *logging
+
+  garage:
+    image: dxflrs/garage:v2.6.0
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    restart: unless-stopped
+    environment:
+      GARAGE_RPC_SECRET: ${GARAGE_RPC_SECRET}
+      GARAGE_DEFAULT_ACCESS_KEY: ${OBJECT_STORAGE_ACCESS_KEY_ID}
+      GARAGE_DEFAULT_SECRET_KEY: ${OBJECT_STORAGE_SECRET_ACCESS_KEY}
+      GARAGE_DEFAULT_BUCKET: ${OBJECT_STORAGE_BUCKET}
+      GARAGE_LOG_FORMAT: json
+      RUST_LOG: garage=info,garage_web=warn,garage_api_common=warn
+    configs:
+      - source: garage
+        target: /etc/garage.toml
+    volumes:
+      - garage-data:/var/lib/garage
+    networks:
+      - storage
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  render:
+    image: ghcr.io/dihemoe/zfolio:0.3.0
+    restart: unless-stopped
+    init: true
+    environment:
+      ZFOLIO_API_KEY: ${ZEFIRO_RENDER_API_KEY}
+      ZFOLIO_CONCURRENCY: "1"
+      ZFOLIO_ALLOW_REMOTE_IMAGES: "false"
+      ZFOLIO_ENABLE_DOCS: "false"
+    networks:
+      - render
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:9090/readyz').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      start_period: 45s
+      start_interval: 1s
+      interval: 30s
+      timeout: 5s
+      retries: 3
+    mem_limit: 1g
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=128m
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+  script:
+    image: ghcr.io/dihemoe/zefirobot/script:${ZEFIRO_VERSION}
+    command: serve
+    restart: unless-stopped
+    environment:
+      ZEFIRO_LOG_LEVEL: ${ZEFIRO_LOG_LEVEL}
+    networks:
+      - script
+    mem_limit: 256m
+    cpus: 0.5
+    pids_limit: 128
+    stop_grace_period: 30s
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    logging: *logging
+
+networks:
+  db:
+    name: zefiro-db
+    internal: true
+  storage:
+    name: zefiro-storage
+  render:
+    name: zefiro-render
+    internal: true
+  script:
+    name: zefiro-script
+    internal: true
+
+configs:
+  garage:
+    content: |
+      metadata_dir = "/var/lib/garage/meta"
+      data_dir = "/var/lib/garage/data"
+      db_engine = "sqlite"
+      replication_factor = 1
+      rpc_bind_addr = "[::]:3901"
+      rpc_public_addr = "127.0.0.1:3901"
+
+      [s3_api]
+      s3_region = "${OBJECT_STORAGE_REGION}"
+      api_bind_addr = "[::]:3900"
+
+      [s3_web]
+      bind_addr = "[::]:3902"
+      root_domain = ".web.garage"
+
+volumes:
+  postgres-data:
+  garage-data:

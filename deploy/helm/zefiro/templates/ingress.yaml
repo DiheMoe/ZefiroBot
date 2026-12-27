@@ -1,0 +1,64 @@
+{{- if .Values.ingress.enabled }}
+{{- $serve := dict "service" (dict "name" (printf "%s-serve" .Release.Name) "port" (dict "name" "http")) }}
+{{- $web := dict "service" (dict "name" (printf "%s-web" .Release.Name) "port" (dict "name" "http")) }}
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-serve
+  labels:
+    {{- include "zefiro.labels" (list . "serve") | nindent 4 }}
+  {{- with .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- include "zefiro.ingressCommon" . | nindent 2 }}
+  rules:
+    - host: {{ .Values.domain }}
+      http:
+        paths:
+          - path: /callback
+            pathType: Exact
+            backend:
+              {{- toYaml $serve | nindent 14 }}
+          - path: /api/runner/v1/
+            pathType: Prefix
+            backend:
+              {{- toYaml $serve | nindent 14 }}
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: {{ .Release.Name }}-web
+  labels:
+    {{- include "zefiro.labels" (list . "web") | nindent 4 }}
+  {{- with merge (dict) .Values.ingress.webAnnotations .Values.ingress.annotations }}
+  annotations:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+spec:
+  {{- include "zefiro.ingressCommon" . | nindent 2 }}
+  rules:
+    - host: {{ .Values.domain }}
+      http:
+        paths:
+          - path: /api/web/v1/
+            pathType: Prefix
+            backend:
+              {{- toYaml $serve | nindent 14 }}
+          - path: /
+            pathType: Prefix
+            backend:
+              {{- toYaml $web | nindent 14 }}
+{{- end }}
+{{- define "zefiro.ingressCommon" -}}
+{{- with .Values.ingress.className }}
+ingressClassName: {{ . }}
+{{- end }}
+{{- with .Values.ingress.tlsSecretName }}
+tls:
+  - secretName: {{ . }}
+    hosts:
+      - {{ $.Values.domain }}
+{{- end }}
+{{- end }}

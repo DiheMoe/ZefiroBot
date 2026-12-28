@@ -138,17 +138,6 @@ func runServe(base *slog.Logger) error {
 	access := pluginaccess.New(pluginaccess.Deps{Installed: installed, Store: accessStore, Logger: base.With("component", "pluginaccess")})
 	notifier := qqout.NewNotifier(pictures)
 	taskStore := postgres.NewTasks(pool)
-	taskSvc := task.New(task.Deps{
-		Tasks:       taskStore,
-		RunnerTasks: taskStore,
-		Notifier:    notifier,
-		SuperUsers:  cfg.superUsers,
-		Logger:      base.With("component", "task"),
-	})
-	var agentTasks *task.Service
-	if cfg.runnerToken != "" {
-		agentTasks = taskSvc
-	}
 	conversation := postgres.NewConversation(pool)
 	agentSettings := postgres.NewAgentSettings(pool)
 	noticeClaims := postgres.NewNoticeClaims(pool)
@@ -173,7 +162,24 @@ func runServe(base *slog.Logger) error {
 	// 读网页不用 cfg.userAgent，User-Agent 要写成浏览器的样子，因为裸的程序名会被不少网站直接拒绝。
 	pages := webpage.New("Mozilla/5.0 (compatible; " + product() + ")")
 	tavilySearch := measuredSearch{tavily.New(tavilyURL, cfg.userAgent), stats.service("search")}
-	hereNowSites := measuredWebsites{herenow.New(hereNowURL, cfg.userAgent), stats.service("website")}
+	toolKeys := postgres.NewToolKeys(pool, secretBox)
+	websiteHosts := map[string]port.WebsiteHost{
+		agentrules.HereNowService: measuredWebsites{herenow.New(hereNowURL, cfg.userAgent), stats.service("website")},
+	}
+	taskSvc := task.New(task.Deps{
+		Tasks:        taskStore,
+		RunnerTasks:  taskStore,
+		Notifier:     notifier,
+		Sources:      images,
+		ToolKeys:     toolKeys,
+		WebsiteHosts: websiteHosts,
+		SuperUsers:   cfg.superUsers,
+		Logger:       base.With("component", "task"),
+	})
+	var agentTasks *task.Service
+	if cfg.runnerToken != "" {
+		agentTasks = taskSvc
+	}
 	var scripts port.ScriptRunner
 	if cfg.scriptAddr != "" {
 		scripts = measuredScripts{script.New(cfg.scriptAddr), stats.service("script")}
@@ -249,12 +255,12 @@ func runServe(base *slog.Logger) error {
 		Plugins:           plugins,
 		MCP:               mcpSvc,
 		Skills:            skillStore,
-		ToolKeys:          postgres.NewToolKeys(pool, secretBox),
+		ToolKeys:          toolKeys,
 		Search:            map[string]port.WebSearch{agentrules.TavilyService: tavilySearch},
 		Pages:             pages,
 		PageFallback:      map[string]port.FallbackPageReader{agentrules.TavilyService: tavilySearch},
 		Downloads:         pages,
-		WebsiteHosts:      map[string]port.WebsiteHost{agentrules.HereNowService: hereNowSites},
+		WebsiteHosts:      websiteHosts,
 		Websites:          postgres.NewWebsites(pool),
 		Tasks:             agentTasks,
 		Scripts:           scripts,

@@ -492,6 +492,7 @@ export interface SkillSwitch {
 
 export const TaskDevelop = "develop";
 export const TaskAnalyze = "analyze";
+export const TaskWebsite = "website";
 export const TaskPending = "pending";
 export const TaskQueued = "queued";
 export const TaskRunning = "running";
@@ -577,6 +578,7 @@ export interface TaskDetail {
   messages: TaskMessage[];
   failure: string;
   branch: string;
+  website_url: string;
   commits: string[];
   diff_stat?: DiffStat;
   has_patch: boolean;

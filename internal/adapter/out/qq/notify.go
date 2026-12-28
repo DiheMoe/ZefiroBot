@@ -61,8 +61,11 @@ func (n *Notifier) NotifyFinished(ctx context.Context, to plugin.Workspace, t ta
 		doc.QRCode = n.pictures.QRCode(n.pictures.SaveOriginal(ctx, to, doc.Title, originalOf(doc)))
 		return n.pictures.Fitted(ctx, doc, fmt.Sprintf(moreResultText, t.ID))
 	}
-	if done, err := n.sendImage(ctx, to, draw); done {
-		return err
+	// 图片里的链接点不了，所以发布了网页的任务只发文字。
+	if t.PublishedURL() == "" {
+		if done, err := n.sendImage(ctx, to, draw); done {
+			return err
+		}
 	}
 	return sendProactive(ctx, n.pictures.Bot, to, message.Text(message.EscapeTags(finishedText(t, now))))
 }

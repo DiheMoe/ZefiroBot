@@ -96,6 +96,12 @@ func (c *Client) Answer(ctx context.Context, taskID, messageID int64, text strin
 	return err
 }
 
+func (c *Client) PublishWebsite(ctx context.Context, taskID int64, req api.WebsiteRequest) (string, error) {
+	var out api.WebsiteResponse
+	_, err := c.sendWithin(ctx, api.WebsiteTimeout+10*time.Second, http.MethodPut, taskPath(taskID)+"/website", encode(req), &out)
+	return out.Failure, err
+}
+
 func (c *Client) Finish(ctx context.Context, taskID int64, result api.ResultRequest) error {
 	body := fit(result.Report, api.MaxResultBody, func(report string) []byte {
 		result.Report = report
@@ -109,7 +115,7 @@ func taskPath(taskID int64) string {
 	return "tasks/" + strconv.FormatInt(taskID, 10)
 }
 
-// 接口的数据结构里只有字符串、数字和布尔值，编码不会失败。
+// 接口的数据结构里只有字符串、字节、数字和布尔值，编码不会失败。
 func encode(v any) []byte {
 	data, _ := json.Marshal(v)
 	return data
@@ -135,7 +141,11 @@ func fit(text string, limit int, encode func(string) []byte) []byte {
 }
 
 func (c *Client) send(ctx context.Context, method, path string, body []byte, out any) (status int, err error) {
-	ctx, cancel := context.WithTimeout(ctx, timeout)
+	return c.sendWithin(ctx, timeout, method, path, body, out)
+}
+
+func (c *Client) sendWithin(ctx context.Context, limit time.Duration, method, path string, body []byte, out any) (status int, err error) {
+	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
 	if err != nil {

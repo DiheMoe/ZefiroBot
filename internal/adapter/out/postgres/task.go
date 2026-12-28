@@ -37,6 +37,8 @@ func (s *Tasks) AddTask(ctx context.Context, t task.Task) (task.Task, error) {
 		OpenID:        t.RequesterID,
 		Status:        string(t.Status),
 		CreatedAt:     t.CreatedAt,
+		WebsiteID:     t.WebsiteID,
+		WebsiteUrl:    t.WebsiteURL,
 	})
 	if err != nil {
 		return task.Task{}, fmt.Errorf("保存任务：%w", err)
@@ -92,9 +94,18 @@ func (s *Tasks) FinishedTasks(ctx context.Context, workspace plugin.Workspace, s
 	}
 	tasks := make([]port.FinishedTask, len(rows))
 	for i, r := range rows {
-		tasks[i] = port.FinishedTask{ID: r.ID, Kind: task.Kind(r.Kind), Status: task.Status(r.Status), ReportRunes: int(r.ReportRunes)}
+		t := task.Task{Kind: task.Kind(r.Kind), Status: task.Status(r.Status), WebsiteURL: r.WebsiteUrl}
+		tasks[i] = port.FinishedTask{ID: r.ID, Kind: t.Kind, Status: t.Status, ReportRunes: int(r.ReportRunes), WebsiteURL: t.PublishedURL()}
 	}
 	return tasks, nil
+}
+
+func (s *Tasks) WebsiteTask(ctx context.Context, workspace plugin.Workspace, url string) (int64, error) {
+	id, err := s.q.WebsiteTaskID(ctx, query.WebsiteTaskIDParams{WorkspaceKind: string(workspace.Kind), WorkspaceID: workspace.ID, WebsiteUrl: url})
+	if err != nil {
+		return 0, mapNotFound(err, "查找发布网页的任务")
+	}
+	return id, nil
 }
 
 func (s *Tasks) SaveTask(ctx context.Context, t task.Task) (bool, error) {
@@ -133,6 +144,8 @@ func (s *Tasks) save(ctx context.Context, t task.Task, readLeaseExpiresAt *time.
 			CostMicroUsd:       int64(t.Result.Cost),
 			Turns:              int64(t.Result.Turns),
 			DurationMs:         t.Result.Duration.Milliseconds(),
+			WebsiteID:          t.WebsiteID,
+			WebsiteUrl:         t.WebsiteURL,
 		})
 		if err != nil || n == 0 || !t.Status.Terminal() {
 			return err
@@ -605,6 +618,8 @@ func taskOf(r query.GetTaskRow) (task.Task, error) {
 			Turns:     int(r.Turns),
 			Duration:  time.Duration(r.DurationMs) * time.Millisecond,
 		},
+		WebsiteID:  r.WebsiteID,
+		WebsiteURL: r.WebsiteUrl,
 	}, nil
 }
 

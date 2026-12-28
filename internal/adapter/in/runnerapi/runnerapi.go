@@ -43,6 +43,7 @@ var outcomes = map[string]taskrules.Status{
 var taskKinds = map[taskrules.Kind]string{
 	taskrules.Develop: api.KindDevelop,
 	taskrules.Analyze: api.KindAnalyze,
+	taskrules.Website: api.KindWebsite,
 }
 
 var messageSources = map[taskrules.MessageSource]api.MessageSource{
@@ -74,6 +75,7 @@ var failureKinds = map[api.FailureKind]taskrules.FailureKind{
 	api.FailureRunnerStopped:    taskrules.FailureRunnerStopped,
 	api.FailureRunnerRestarted:  taskrules.FailureRunnerRestarted,
 	api.FailureRunnerPanicked:   taskrules.FailureRunnerPanicked,
+	api.FailureNotPublished:     taskrules.FailureNotPublished,
 	api.FailureMayBeIncomplete:  taskrules.FailureMayBeIncomplete,
 	api.FailurePatchNotSaved:    taskrules.FailurePatchNotSaved,
 	api.FailureCommitsNotStored: taskrules.FailureCommitsNotStored,
@@ -94,6 +96,7 @@ func NewHandler(svc *task.Service, token string, logger *slog.Logger) http.Handl
 	mux.HandleFunc("POST "+PathPrefix+"tasks/{task}/events", h.events)
 	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/messages/{message}/answer", h.answer)
 	mux.HandleFunc("POST "+PathPrefix+"tasks/{task}/questions", h.question)
+	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/website", h.website)
 	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/result", h.result)
 	return h.authenticated(mux)
 }
@@ -101,7 +104,15 @@ func NewHandler(svc *task.Service, token string, logger *slog.Logger) http.Handl
 // 路径不存在的请求也先检查令牌，这样没有令牌的人探不出有哪些路径。
 func (h *handler) authenticated(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		ctx, cancel := context.WithTimeout(r.Context(), requestTimeout)
+		given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		sum := sha256.Sum256([]byte(given))
+		// 两边先算成一样长的哈希再比较，比较花的时间就和令牌的内容、长度都没有关系。
+		match := subtle.ConstantTimeCompare(sum[:], h.token[:]) == 1
+		timeout := requestTimeout
+		if ok && match && strings.HasSuffix(r.URL.Path, "/website") {
+			timeout = api.WebsiteTimeout
+		}
+		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
 		// ctx 的期限管不到读请求体，不给连接设读的期限时，迟迟发不完请求体的连接能一直占着。
 		// 令牌不对和路径不存在的请求也要设，因为 net/http 回响应以前会先读剩下的请求体。
@@ -109,10 +120,7 @@ func (h *handler) authenticated(next http.Handler) http.Handler {
 		if deadline, ok := ctx.Deadline(); ok && r.Body != http.NoBody {
 			_ = http.NewResponseController(w).SetReadDeadline(deadline)
 		}
-		given, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		sum := sha256.Sum256([]byte(given))
-		// 两边先算成一样长的哈希再比较，比较花的时间就和令牌的内容、长度都没有关系。
-		if match := subtle.ConstantTimeCompare(sum[:], h.token[:]) == 1; !ok || !match {
+		if !ok || !match {
 			w.Header().Set("WWW-Authenticate", "Bearer")
 			respond(w, http.StatusUnauthorized, api.Error{Message: "令牌不对"})
 			return
@@ -220,6 +228,19 @@ func (h *handler) question(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	h.done(w, r, h.svc.Ask(r.Context(), number(r, "task"), req.Text))
+}
+
+func (h *handler) website(w http.ResponseWriter, r *http.Request) {
+	var req api.WebsiteRequest
+	if !decode(w, r, api.MaxWebsiteBody, &req) {
+		return
+	}
+	failure, err := h.svc.PublishWebsite(r.Context(), number(r, "task"), req.Site, req.Source)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	respond(w, http.StatusOK, api.WebsiteResponse{Failure: failure})
 }
 
 func (h *handler) result(w http.ResponseWriter, r *http.Request) {

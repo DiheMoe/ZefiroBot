@@ -221,7 +221,7 @@ func (b *sandbox) Start() (runner.Stream, error) {
 		args = append(args, "--ro-bind", repo, "/references/"+name)
 	}
 	args = append(args, "--remount-ro", "/", "--chdir", "/workspace", "--", "bash", "/etc/zefiro/task.sh")
-	env := b.s.env(append([]string{"TASK_ID=" + b.name, "TASK_BASE=" + b.spec.Base, "TASK_TARGET=" + b.spec.Remote}, b.spec.Env...)...)
+	env := b.s.env(append([]string{"TASK_ID=" + b.name, "TASK_KIND=" + b.spec.Kind, "TASK_BASE=" + b.spec.Base, "TASK_TARGET=" + b.spec.Remote}, b.spec.Env...)...)
 	started, err := launch(b.group, append(args, b.spec.Command...), env, true)
 	if err != nil {
 		return nil, err

@@ -13,8 +13,11 @@ import (
 	"net/http"
 	"net/url"
 	"path"
+	"slices"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/errgroup"
 
 	"github.com/DiheMoe/ZefiroBot/internal/app/port"
 	"github.com/DiheMoe/ZefiroBot/internal/lib/apiclient"
@@ -22,8 +25,10 @@ import (
 )
 
 const (
-	maxBody     = 1 << 20
+	// 响应里每个文件都有一个带签名的上传地址。
+	maxBody     = 4 << 20
 	publishPath = "/api/v1/publish"
+	uploads     = 8
 )
 
 type Client struct {
@@ -63,6 +68,7 @@ type publishResponse struct {
 	Upload  struct {
 		VersionID string `json:"versionId"`
 		Uploads   []struct {
+			Path    string            `json:"path"`
 			URL     string            `json:"url"`
 			Headers map[string]string `json:"headers"`
 		} `json:"uploads"`
@@ -70,8 +76,8 @@ type publishResponse struct {
 	} `json:"upload"`
 }
 
-func (c *Client) CreateWebsite(ctx context.Context, key string, file port.WebsiteFile, lifetime time.Duration) (port.Website, error) {
-	body, err := publishBody(file, lifetime, false)
+func (c *Client) CreateWebsite(ctx context.Context, key string, files []port.WebsiteFile, lifetime time.Duration) (port.Website, error) {
+	body, err := publishBody(files, lifetime, false)
 	if err != nil {
 		return port.Website{}, err
 	}
@@ -82,33 +88,58 @@ func (c *Client) CreateWebsite(ctx context.Context, key string, file port.Websit
 	if pending.Slug == "" || pending.SiteURL == "" {
 		return port.Website{}, errors.New("here.now 的响应里没有网页的链接")
 	}
-	if err := c.goLive(ctx, key, pending.Slug, file, pending); err != nil {
+	if err := c.goLive(ctx, key, pending.Slug, files, pending); err != nil {
 		return port.Website{}, err
 	}
 	return port.Website{ID: pending.Slug, URL: pending.SiteURL}, nil
 }
 
 func (c *Client) PutWebsiteFile(ctx context.Context, key, id string, file port.WebsiteFile, lifetime time.Duration) error {
-	body, err := publishBody(file, lifetime, true)
+	files := []port.WebsiteFile{file}
+	pending, err := c.update(ctx, key, id, files, lifetime, true)
 	if err != nil {
 		return err
-	}
-	var pending publishResponse
-	if err := c.api.Put(ctx, c.base, sitePath(id), headers(key), body, &pending, maxBody); err != nil {
-		return fmt.Errorf("在 here.now 修改网页：%w", err)
 	}
 	// 响应里没有 kept 表示 here.now 没有保留别的文件，这时发布会把它们都删掉。
 	if pending.Upload.Kept == nil {
 		return errors.New("here.now 没有保留网页的其他文件，不发布这次修改")
 	}
-	return c.goLive(ctx, key, id, file, pending)
+	return c.goLive(ctx, key, id, files, pending)
 }
 
-func (c *Client) goLive(ctx context.Context, key, id string, file port.WebsiteFile, pending publishResponse) error {
+func (c *Client) ReplaceWebsite(ctx context.Context, key, id string, files []port.WebsiteFile, lifetime time.Duration) error {
+	pending, err := c.update(ctx, key, id, files, lifetime, false)
+	if err != nil {
+		return err
+	}
+	return c.goLive(ctx, key, id, files, pending)
+}
+
+func (c *Client) update(ctx context.Context, key, id string, files []port.WebsiteFile, lifetime time.Duration, keepOthers bool) (publishResponse, error) {
+	body, err := publishBody(files, lifetime, keepOthers)
+	if err != nil {
+		return publishResponse{}, err
+	}
+	var pending publishResponse
+	if err := c.api.Put(ctx, c.base, sitePath(id), headers(key), body, &pending, maxBody); err != nil {
+		return publishResponse{}, fmt.Errorf("在 here.now 修改网页：%w", err)
+	}
+	return pending, nil
+}
+
+func (c *Client) goLive(ctx context.Context, key, id string, files []port.WebsiteFile, pending publishResponse) error {
+	// 和上一版相同的文件不在 Uploads 里，here.now 自己沿用。
+	group, uploading := errgroup.WithContext(ctx)
+	group.SetLimit(uploads)
 	for _, u := range pending.Upload.Uploads {
-		if err := c.upload(ctx, u.URL, u.Headers, file.Data); err != nil {
-			return fmt.Errorf("把网页的文件上传到 here.now：%w", err)
+		i := slices.IndexFunc(files, func(f port.WebsiteFile) bool { return f.Path == u.Path })
+		if i < 0 {
+			return fmt.Errorf("here.now 要上传的文件 %q 不在这次发布里", u.Path)
 		}
+		group.Go(func() error { return c.upload(uploading, u.URL, u.Headers, files[i].Data) })
+	}
+	if err := group.Wait(); err != nil {
+		return fmt.Errorf("把网页的文件上传到 here.now：%w", err)
 	}
 	body, err := json.Marshal(struct {
 		VersionID string `json:"versionId"`
@@ -151,11 +182,15 @@ func (c *Client) upload(ctx context.Context, link string, header map[string]stri
 	return nil
 }
 
-func publishBody(file port.WebsiteFile, lifetime time.Duration, keepOthers bool) ([]byte, error) {
-	hash := sha256.Sum256(file.Data)
-	body, err := json.Marshal(publishRequest{
+func publishBody(files []port.WebsiteFile, lifetime time.Duration, keepOthers bool) ([]byte, error) {
+	entries := make([]fileEntry, len(files))
+	for i, f := range files {
+		hash := sha256.Sum256(f.Data)
 		// 没有哈希的文件在下一次只改别的文件时留不下来。
-		Files:          []fileEntry{{Path: file.Path, Size: len(file.Data), ContentType: contentType(file.Path), Hash: hex.EncodeToString(hash[:])}},
+		entries[i] = fileEntry{Path: f.Path, Size: len(f.Data), ContentType: contentType(f.Path), Hash: hex.EncodeToString(hash[:])}
+	}
+	body, err := json.Marshal(publishRequest{
+		Files:          entries,
 		TTLSeconds:     int64(lifetime.Seconds()),
 		KeepOtherFiles: keepOthers,
 	})

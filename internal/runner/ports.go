@@ -20,6 +20,7 @@ type MainProgram interface {
 	Report(ctx context.Context, taskID int64, events []api.Event) error
 	Ask(ctx context.Context, taskID int64, question string) error
 	Answer(ctx context.Context, taskID, messageID int64, text string) error
+	PublishWebsite(ctx context.Context, taskID int64, req api.WebsiteRequest) (failure string, err error)
 	Finish(ctx context.Context, taskID int64, result api.ResultRequest) error
 }
 
@@ -133,6 +134,7 @@ type Sandboxes interface {
 // Memory 的单位是字节。
 type SandboxSpec struct {
 	TaskID     int64
+	Kind       string
 	Repo       string
 	Remote     string
 	Base       string
@@ -146,7 +148,7 @@ type SandboxSpec struct {
 	Processes  int64
 }
 
-// Commits、StoreCommits 和 SavePatch 读 SandboxSpec.Out 里的东西，要在 Remove 成功以后调用，否则沙箱里的进程还能在 Runner 读的同时改它们。
+// Commits、StoreCommits、SavePatch 和 Website 读 SandboxSpec.Out 里的东西，要在 Remove 成功以后调用，否则沙箱里的进程还能在 Runner 读的同时改它们。
 // 这些东西是沙箱里的代码写的，实现读的时候不能跟随链接，每一样都要有大小上限。
 type Sandbox interface {
 	Start() (Stream, error)
@@ -164,6 +166,8 @@ type Sandbox interface {
 	StoreCommits(ctx context.Context, repo string) error
 	// SavePatch 把没提交的改动存成文件 path，没有改动时返回 false。
 	SavePatch(path string) (bool, error)
+	// Website 返回网页任务构建好的网页和提交过的源代码，都是 zip，没有的那个为空。
+	Website() (site, source []byte, err error)
 }
 
 type Stream interface {

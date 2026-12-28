@@ -1,7 +1,7 @@
 FROM debian:trixie-slim
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends bubblewrap git jq socat \
+ && apt-get install -y --no-install-recommends bubblewrap git jq socat zip \
  && rm -rf /var/lib/apt/lists/* \
  && useradd --create-home --uid 1000 dev \
  && install -d -o dev -g dev /data /var/cache/zefiro/demo \

@@ -167,3 +167,47 @@ func TestTheEndOfStderrNeverHoldsPartOfTheToken(t *testing.T) {
 		}
 	}
 }
+
+func TestAWebsiteTaskSucceedsOnlyWhenItsWebsiteIsPublished(t *testing.T) {
+	gateway := errors.New("bad gateway")
+	for _, tt := range []struct {
+		name      string
+		prepare   func(*fakeAPI)
+		ending    Ending
+		status    string
+		detail    string
+		published int
+	}{
+		{"published after the main program restarted", func(a *fakeAPI) { a.siteErrs = []error{gateway, gateway} }, Finished, api.StatusSucceeded, "", 1},
+		{"refused for a reason the user has to know", func(a *fakeAPI) { a.siteFailure = "key 无效" }, Finished, api.StatusFailed, "key 无效", 1},
+		{"the main program never answers", func(a *fakeAPI) { a.siteErrs = slices.Repeat([]error{gateway}, 1000) }, Finished, api.StatusFailed, "多次重试后主程序或网页托管服务仍不可用", 0},
+		{"the coding agent failed", func(*fakeAPI) {}, AgentFailed, api.StatusFailed, "", 0},
+	} {
+		synctest.Test(t, func(t *testing.T) {
+			h := newHarness(t)
+			sandbox := h.start(t.Context(), api.Task{ID: 7, Kind: api.KindWebsite, Text: "做一个网页"})
+			if len(sandbox.spec.References) != 0 {
+				t.Errorf("%s: the sandbox sees %v, want no other repository", tt.name, sandbox.spec.References)
+			}
+			sandbox.emit(inputRead(inputText(t, sandbox.nextInput(t))), turnEnded("做完了"))
+			sandbox.awaitStdinClosed(t)
+			sandbox.commits, sandbox.site, sandbox.source = &Commits{Titles: []string{"feat: 网页"}}, []byte("site"), []byte("source")
+			h.api.set(tt.prepare)
+			sandbox.end(tt.ending)
+			h.wait()
+
+			if len(h.api.results) != 1 {
+				t.Fatalf("%s: results = %+v, want one", tt.name, h.api.results)
+			}
+			result, detail := h.api.results[0], ""
+			for _, f := range result.Failures {
+				if f.Kind == api.FailureNotPublished {
+					detail = f.Detail
+				}
+			}
+			if result.Status != tt.status || detail != tt.detail || result.Branch != "task/7" || h.api.published != tt.published {
+				t.Errorf("%s: result = %+v, published %d times", tt.name, result, h.api.published)
+			}
+		})
+	}
+}

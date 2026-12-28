@@ -113,7 +113,7 @@ func (q *Queries) CloseTaskMessage(ctx context.Context, arg CloseTaskMessagePara
 }
 
 const finishedTasks = `-- name: FinishedTasks :many
-SELECT id, kind, status, char_length(answer)::integer AS report_runes
+SELECT id, kind, status, char_length(answer)::integer AS report_runes, website_url
 FROM platform.tasks
 WHERE workspace_kind = $1 AND workspace_id = $2 AND finished_at > $3
 ORDER BY id
@@ -130,6 +130,7 @@ type FinishedTasksRow struct {
 	Kind        string
 	Status      string
 	ReportRunes int32
+	WebsiteUrl  string
 }
 
 func (q *Queries) FinishedTasks(ctx context.Context, arg FinishedTasksParams) ([]FinishedTasksRow, error) {
@@ -146,6 +147,7 @@ func (q *Queries) FinishedTasks(ctx context.Context, arg FinishedTasksParams) ([
 			&i.Kind,
 			&i.Status,
 			&i.ReportRunes,
+			&i.WebsiteUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -160,7 +162,8 @@ func (q *Queries) FinishedTasks(ctx context.Context, arg FinishedTasksParams) ([
 const getTask = `-- name: GetTask :one
 SELECT id, revision, kind, target, base, text, workspace_kind, workspace_id, openid, status, cancel_requested, failures,
        lease_expires_at, created_at, card_shown_at, confirmed_at, started_at, finished_at, progress,
-       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms
+       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms,
+       website_id, website_url
 FROM platform.tasks
 WHERE id = $1
 `
@@ -195,6 +198,8 @@ type GetTaskRow struct {
 	CostMicroUsd    int64
 	Turns           int64
 	DurationMs      int64
+	WebsiteID       string
+	WebsiteUrl      string
 }
 
 func (q *Queries) GetTask(ctx context.Context, id int64) (GetTaskRow, error) {
@@ -230,13 +235,15 @@ func (q *Queries) GetTask(ctx context.Context, id int64) (GetTaskRow, error) {
 		&i.CostMicroUsd,
 		&i.Turns,
 		&i.DurationMs,
+		&i.WebsiteID,
+		&i.WebsiteUrl,
 	)
 	return i, err
 }
 
 const insertTask = `-- name: InsertTask :one
-INSERT INTO platform.tasks (kind, target, base, text, workspace_kind, workspace_id, openid, status, created_at)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+INSERT INTO platform.tasks (kind, target, base, text, workspace_kind, workspace_id, openid, status, created_at, website_id, website_url)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 RETURNING id
 `
 
@@ -250,6 +257,8 @@ type InsertTaskParams struct {
 	OpenID        string
 	Status        string
 	CreatedAt     time.Time
+	WebsiteID     string
+	WebsiteUrl    string
 }
 
 func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (int64, error) {
@@ -263,6 +272,8 @@ func (q *Queries) InsertTask(ctx context.Context, arg InsertTaskParams) (int64, 
 		arg.OpenID,
 		arg.Status,
 		arg.CreatedAt,
+		arg.WebsiteID,
+		arg.WebsiteUrl,
 	)
 	var id int64
 	err := row.Scan(&id)
@@ -391,7 +402,8 @@ func (q *Queries) ListRunners(ctx context.Context) ([]PlatformRunner, error) {
 const lockTask = `-- name: LockTask :one
 SELECT id, revision, kind, target, base, text, workspace_kind, workspace_id, openid, status, cancel_requested, failures,
        lease_expires_at, created_at, card_shown_at, confirmed_at, started_at, finished_at, progress,
-       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms
+       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms,
+       website_id, website_url
 FROM platform.tasks
 WHERE id = $1
 FOR NO KEY UPDATE
@@ -427,6 +439,8 @@ type LockTaskRow struct {
 	CostMicroUsd    int64
 	Turns           int64
 	DurationMs      int64
+	WebsiteID       string
+	WebsiteUrl      string
 }
 
 func (q *Queries) LockTask(ctx context.Context, id int64) (LockTaskRow, error) {
@@ -462,6 +476,8 @@ func (q *Queries) LockTask(ctx context.Context, id int64) (LockTaskRow, error) {
 		&i.CostMicroUsd,
 		&i.Turns,
 		&i.DurationMs,
+		&i.WebsiteID,
+		&i.WebsiteUrl,
 	)
 	return i, err
 }
@@ -631,7 +647,8 @@ SET lease_expires_at = $1::timestamptz
 WHERE lease_id = $2::text AND runner_id = $3::text AND status = 'running'
 RETURNING id, revision, kind, target, base, text, workspace_kind, workspace_id, openid, status, cancel_requested, failures,
           lease_expires_at, created_at, card_shown_at, confirmed_at, started_at, finished_at, progress,
-          branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms
+          branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms,
+       website_id, website_url
 `
 
 type ResumeLeaseParams struct {
@@ -670,6 +687,8 @@ type ResumeLeaseRow struct {
 	CostMicroUsd    int64
 	Turns           int64
 	DurationMs      int64
+	WebsiteID       string
+	WebsiteUrl      string
 }
 
 func (q *Queries) ResumeLease(ctx context.Context, arg ResumeLeaseParams) (ResumeLeaseRow, error) {
@@ -705,6 +724,8 @@ func (q *Queries) ResumeLease(ctx context.Context, arg ResumeLeaseParams) (Resum
 		&i.CostMicroUsd,
 		&i.Turns,
 		&i.DurationMs,
+		&i.WebsiteID,
+		&i.WebsiteUrl,
 	)
 	return i, err
 }
@@ -727,9 +748,11 @@ SET status = $1,
     cost_micro_usd = $14,
     turns = $15,
     duration_ms = $16,
+    website_id = $17,
+    website_url = $18,
     revision = revision + 1
-WHERE id = $17 AND revision = $18
-  AND ($19::timestamptz IS NULL OR lease_expires_at = $19)
+WHERE id = $19 AND revision = $20
+  AND ($21::timestamptz IS NULL OR lease_expires_at = $21)
 `
 
 type SaveTaskParams struct {
@@ -749,6 +772,8 @@ type SaveTaskParams struct {
 	CostMicroUsd       int64
 	Turns              int64
 	DurationMs         int64
+	WebsiteID          string
+	WebsiteUrl         string
 	ID                 int64
 	Revision           int64
 	ReadLeaseExpiresAt *time.Time
@@ -772,6 +797,8 @@ func (q *Queries) SaveTask(ctx context.Context, arg SaveTaskParams) (int64, erro
 		arg.CostMicroUsd,
 		arg.Turns,
 		arg.DurationMs,
+		arg.WebsiteID,
+		arg.WebsiteUrl,
 		arg.ID,
 		arg.Revision,
 		arg.ReadLeaseExpiresAt,
@@ -925,7 +952,8 @@ func (q *Queries) UnansweredTaskQuestion(ctx context.Context, taskID int64) (Pla
 const unfinishedTasks = `-- name: UnfinishedTasks :many
 SELECT id, revision, kind, target, base, text, workspace_kind, workspace_id, openid, status, cancel_requested, failures,
        lease_expires_at, created_at, card_shown_at, confirmed_at, started_at, finished_at, progress,
-       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms
+       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms,
+       website_id, website_url
 FROM platform.tasks
 WHERE status = $1 AND status IN ('pending', 'queued', 'running')
 ORDER BY id
@@ -961,6 +989,8 @@ type UnfinishedTasksRow struct {
 	CostMicroUsd    int64
 	Turns           int64
 	DurationMs      int64
+	WebsiteID       string
+	WebsiteUrl      string
 }
 
 // 第二个条件不能去掉，因为 status 是参数，只写第一个条件的话 PostgreSQL 不一定用得上部分索引 tasks_unfinished。
@@ -1003,6 +1033,8 @@ func (q *Queries) UnfinishedTasks(ctx context.Context, status string) ([]Unfinis
 			&i.CostMicroUsd,
 			&i.Turns,
 			&i.DurationMs,
+			&i.WebsiteID,
+			&i.WebsiteUrl,
 		); err != nil {
 			return nil, err
 		}
@@ -1072,4 +1104,26 @@ func (q *Queries) WaitingTaskQuestions(ctx context.Context) ([]PlatformTaskQuest
 		return nil, err
 	}
 	return items, nil
+}
+
+const websiteTaskID = `-- name: WebsiteTaskID :one
+SELECT id
+FROM platform.tasks
+WHERE workspace_kind = $1 AND workspace_id = $2 AND kind = 'website' AND status = 'succeeded'
+  AND ($3::text = '' OR website_url = $3::text)
+ORDER BY id DESC
+LIMIT 1
+`
+
+type WebsiteTaskIDParams struct {
+	WorkspaceKind string
+	WorkspaceID   string
+	WebsiteUrl    string
+}
+
+func (q *Queries) WebsiteTaskID(ctx context.Context, arg WebsiteTaskIDParams) (int64, error) {
+	row := q.db.QueryRow(ctx, websiteTaskID, arg.WorkspaceKind, arg.WorkspaceID, arg.WebsiteUrl)
+	var id int64
+	err := row.Scan(&id)
+	return id, err
 }

@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/DiheMoe/ZefiroBot/internal/lib/rmtree"
 	api "github.com/DiheMoe/ZefiroBot/protocol/runner"
@@ -17,6 +18,8 @@ import (
 const (
 	patchFile  = "uncommitted.patch"
 	stderrTail = 4 << 10
+	// 够主程序重启一次，再从头发布一遍。
+	publishPatience = 5 * time.Minute
 )
 
 var basePattern = regexp.MustCompile(`^task/[0-9]+$`)
@@ -59,8 +62,13 @@ func (r *Runner) bareRepo(target string) string {
 func (r *Runner) sandboxSpec(task api.Task) (SandboxSpec, api.FailureKind) {
 	references := maps.Clone(r.cfg.Repos)
 	delete(references, task.Target)
+	// 网页和它的源代码会公开，所以网页任务看不到别的仓库。
+	if task.Kind == api.KindWebsite {
+		references = nil
+	}
 	spec := SandboxSpec{
 		TaskID:     task.ID,
+		Kind:       task.Kind,
 		Repo:       r.cfg.Repos[task.Target],
 		Base:       task.Base,
 		References: references,
@@ -115,11 +123,11 @@ func (j *job) collect(ctx context.Context, result *api.ResultRequest) {
 	if err != nil {
 		reportUnsaved(api.FailurePatchNotSaved, err)
 	}
-	develop := j.task.Kind == api.KindDevelop
+	storesCommits := j.task.Kind != api.KindAnalyze
 	commits, err := j.sandbox.Commits()
 	switch {
-	// 提交在却读不出来时，开发任务的提交同样没有存下来，不能当作没有提交。
-	case err != nil && develop:
+	// 提交在却读不出来时，同样没有存下来，不能当作没有提交。
+	case err != nil && storesCommits:
 		reportUnsaved(api.FailureCommitsNotStored, err)
 	case commits != nil:
 		for _, title := range commits.Titles[:min(len(commits.Titles), api.MaxCommits)] {
@@ -128,7 +136,7 @@ func (j *job) collect(ctx context.Context, result *api.ResultRequest) {
 		result.DiffStat = api.DiffStat(commits.DiffStat)
 		// 分析任务不应该有提交。
 		// 有的话只报上提交的标题和改动统计，由主程序在通知里注明，不把它们存进裸仓库。
-		if !develop {
+		if !storesCommits {
 			break
 		}
 		storing, cancel := context.WithTimeout(ctx, storeTimeout)
@@ -139,8 +147,44 @@ func (j *job) collect(ctx context.Context, result *api.ResultRequest) {
 			result.Branch = "task/" + name
 		}
 	}
+	if j.task.Kind == api.KindWebsite && result.Status == api.StatusSucceeded {
+		if failure := j.publishWebsite(ctx); failure != "" {
+			result.Status = api.StatusFailed
+			result.Failures = append(result.Failures, api.Failure{Kind: api.FailureNotPublished, Detail: failure})
+		}
+	}
 	if !keep {
 		j.removeOutDir(ctx)
+	}
+}
+
+func (j *job) publishWebsite(ctx context.Context) (failure string) {
+	site, source, err := j.sandbox.Website()
+	switch {
+	case err != nil:
+		j.log.WarnContext(ctx, "读不出构建好的网页", "error", err)
+		return err.Error()
+	case len(site) == 0:
+		return "没有构建出 dist/index.html"
+	case len(source) == 0:
+		return "源代码没有提交"
+	}
+	ctx, cancel := context.WithTimeout(ctx, publishPatience)
+	defer cancel()
+	for {
+		failure, err := j.r.mainProgram.PublishWebsite(ctx, j.task.ID, api.WebsiteRequest{Site: site, Source: source})
+		if err == nil {
+			return failure
+		}
+		j.warn(ctx, "交网页失败", err)
+		if refused(err) {
+			return "主程序没有接受网页"
+		}
+		select {
+		case <-ctx.Done():
+			return "多次重试后主程序或网页托管服务仍不可用"
+		case <-time.After(retryEvery):
+		}
 	}
 }
 

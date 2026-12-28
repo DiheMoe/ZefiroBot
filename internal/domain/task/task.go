@@ -28,11 +28,16 @@ type Kind string
 const (
 	Develop Kind = "develop"
 	Analyze Kind = "analyze"
+	Website Kind = "website"
 )
 
 func (k Kind) Label() string {
-	if k == Analyze {
+	switch k {
+	case Analyze:
 		return "分析"
+	case Website:
+		return "网页"
+	case Develop:
 	}
 	return "开发"
 }
@@ -82,7 +87,8 @@ var (
 	ErrResultPath      = refusal.New(refusal.Invalid, "结果里的位置只能是相对 Runner 数据目录的路径")
 	ErrSameResult      = errors.New("任务已经有了同样的结果")
 	ErrDifferentResult = refusal.New(refusal.Conflict, "任务已经有了不同的结果")
-	ErrNoBranch        = refusal.New(refusal.Invalid, "只能接续有结果分支的开发任务")
+	ErrNoBranch        = refusal.New(refusal.Invalid, "只能接续有结果分支的开发任务或网页任务")
+	ErrWebsiteTarget   = refusal.New(refusal.Invalid, "网页任务不能指定目标仓库")
 	ErrCardNotShown    = refusal.New(refusal.Invalid, "确认卡片尚未发送到聊天中")
 	ErrNoQuestion      = refusal.New(refusal.Invalid, "任务当前没有待回答的问题")
 	ErrSuperseded      = refusal.New(refusal.Invalid, "编码代理已提出新的问题，原问题已失效")
@@ -133,6 +139,9 @@ type Task struct {
 	FinishedAt      time.Time
 	Progress        Progress
 	Result          Result
+	// 接着做的网页任务从上一个任务沿用这两个值。
+	WebsiteID  string
+	WebsiteURL string
 }
 
 func Branch(id int64) string {
@@ -288,6 +297,22 @@ func insideDataDir(p string) bool {
 	return !path.IsAbs(p) && !slices.Contains(strings.Split(p, "/"), "..")
 }
 
+func (t Task) Published(id, url string) (Task, error) {
+	if t.Status != Running {
+		return t, ErrNotRunning
+	}
+	t.WebsiteID, t.WebsiteURL = id, url
+	return t, nil
+}
+
+// 沿用来的 WebsiteURL 不算这个任务发布的。
+func (t Task) PublishedURL() string {
+	if t.Kind != Website || t.Status != Succeeded {
+		return ""
+	}
+	return t.WebsiteURL
+}
+
 func (t Task) FailIfLeaseExpired(leaseExpires, now time.Time) (Task, bool) {
 	if t.Status != Running || !leaseExpires.Before(now) {
 		return t, false
@@ -309,7 +334,7 @@ func (t Task) end(status Status, now time.Time) Task {
 }
 
 func (t Task) Continuation() (target, base string, err error) {
-	if t.Kind != Develop || t.Result.Branch == "" {
+	if t.Kind == Analyze || t.Result.Branch == "" {
 		return "", "", ErrNoBranch
 	}
 	return t.Target, t.Result.Branch, nil

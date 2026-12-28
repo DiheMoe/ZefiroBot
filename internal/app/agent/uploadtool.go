@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/DiheMoe/ZefiroBot/internal/app/port"
+	"github.com/DiheMoe/ZefiroBot/internal/app/task"
 	rules "github.com/DiheMoe/ZefiroBot/internal/domain/agent"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 )
@@ -27,11 +28,13 @@ const (
 	uploadsPerTurn        = 5
 	fileNameRunes         = 80
 	uploadToolTimeout     = 2 * time.Minute
+	latestWebsite         = "latest"
 )
 
 const (
 	noFileNameText = "没有上传。name 要写带扩展名的文件名。"
-	oneSourceText  = "没有上传。content、image 和 url 要写一个，也只能写一个。"
+	oneSourceText  = "没有上传。content、image、url 和 website 要写一个，也只能写一个。"
+	noWebsiteText  = "没有上传。这个聊天里没有网页任务发布过这个网页。用 deploy_website 发布的网页，把你写的内容放进 content 上传。"
 	savedPageText  = "这个地址返回的是网页，存下来的也是网页。用户要的是别的文件时，不要给这个链接，请他换成文件本身的下载地址。"
 )
 
@@ -45,12 +48,13 @@ var (
 func (l *loop) uploadFileTool() plugin.Tool {
 	return plugin.Tool{
 		Name:        rules.UploadFileTool,
-		Description: fmt.Sprintf("上传一个文件，得到谁都能下载的链接，%d 天后失效。用户要文件、要下载图片或者转存网上的文件时用。content、image 和 url 写一个。", DownloadRetentionDays),
+		Description: fmt.Sprintf("上传一个文件，得到谁都能下载的链接，%d 天后失效。用户要文件、要下载图片、要网页任务的源代码或者转存网上的文件时用。content、image、url 和 website 写一个。", DownloadRetentionDays),
 		Params: []plugin.Param{
 			{Name: "name", Description: "带扩展名的文件名，例如 报告.md。", Type: plugin.ParamString, Required: true},
 			{Name: "content", Description: "你写的文字内容，例如 Markdown、CSV、代码和网页。", Type: plugin.ParamString},
 			{Name: "image", Description: "要上传的图片的编号，或者写 " + latestImage + "，表示用户最近发来的图片。", Type: plugin.ParamString},
 			{Name: "url", Description: fmt.Sprintf("要转存的文件的下载链接，最大 %d MB，只能照抄用户的消息正文、搜索结果和读过的网页里出现过的。", maxUploadBytes>>20), Type: plugin.ParamString},
+			{Name: "website", Description: "要源代码的网页的链接，或者写 " + latestWebsite + "，表示这个聊天里最近做好的那个。只有网页任务做的网页有，得到的是 zip。", Type: plugin.ParamString},
 		},
 		Permission: plugin.Everyone,
 		Run:        l.uploadFile,
@@ -62,6 +66,7 @@ type uploadArgs struct {
 	Content string `json:"content"`
 	Image   string `json:"image"`
 	URL     string `json:"url"`
+	Website string `json:"website"`
 }
 
 func (l *loop) uploadFile(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
@@ -70,8 +75,8 @@ func (l *loop) uploadFile(ctx context.Context, call plugin.ToolCall) (plugin.Too
 		return plugin.ToolReply{}, fmt.Errorf("解析 upload_file 的参数：%w", err)
 	}
 	name := fileName(args.Name)
-	args.Image, args.URL = strings.TrimSpace(args.Image), strings.TrimSpace(args.URL)
-	sources := slices.DeleteFunc([]string{strings.TrimSpace(args.Content), args.Image, args.URL}, func(s string) bool { return s == "" })
+	args.Image, args.URL, args.Website = strings.TrimSpace(args.Image), strings.TrimSpace(args.URL), trimWebsiteURL(args.Website)
+	sources := slices.DeleteFunc([]string{strings.TrimSpace(args.Content), args.Image, args.URL, args.Website}, func(s string) bool { return s == "" })
 	switch {
 	case name == "":
 		return toolError(noFileNameText), nil
@@ -94,8 +99,11 @@ func (l *loop) uploadFile(ctx context.Context, call plugin.ToolCall) (plugin.Too
 	if err != nil || refusal != "" {
 		return toolError(refusal), err
 	}
-	if args.Image != "" {
+	switch {
+	case args.Image != "":
 		name = strings.TrimSuffix(name, path.Ext(name)) + imageExt(file.Data)
+	case args.Website != "":
+		name = strings.TrimSuffix(name, path.Ext(name)) + ".zip"
 	}
 	link, err := l.s.d.PublicFiles.Publish(ctx, DownloadKeyPrefix+rand.Text()+"/"+name, file.Data)
 	if err != nil {
@@ -120,8 +128,24 @@ func (l *loop) fileToUpload(ctx context.Context, args uploadArgs) (file port.Dow
 		return port.DownloadedFile{Data: images[0]}, "", nil
 	case args.URL != "":
 		return l.downloadMentioned(ctx, args.URL)
+	case args.Website != "":
+		return l.websiteSource(ctx, args.Website)
 	}
 	return port.DownloadedFile{Data: []byte(args.Content)}, "", nil
+}
+
+func (l *loop) websiteSource(ctx context.Context, link string) (file port.DownloadedFile, refusal string, err error) {
+	if l.s.d.Tasks == nil {
+		return port.DownloadedFile{}, noWebsiteText, nil
+	}
+	if link == latestWebsite {
+		link = ""
+	}
+	source, err := l.s.d.Tasks.WebsiteSource(ctx, l.workspace, link)
+	if errors.Is(err, task.ErrNoWebsite) {
+		return port.DownloadedFile{}, noWebsiteText, nil
+	}
+	return port.DownloadedFile{Data: source}, "", err
 }
 
 func (l *loop) downloadMentioned(ctx context.Context, address string) (file port.DownloadedFile, refusal string, err error) {

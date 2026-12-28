@@ -18,6 +18,8 @@ type Tasks interface {
 	RecentTasks(ctx context.Context, before int64, limit int) ([]task.Task, error)
 	// FinishedTasks 只返回工作区 workspace 里在 since 以后结束的任务，按任务号从小到大排。
 	FinishedTasks(ctx context.Context, workspace plugin.Workspace, since time.Time) ([]FinishedTask, error)
+	// WebsiteTask 返回工作区 workspace 里最近一个把网页发布到 url 的任务的任务号，url 为空时不看链接，没有时返回 ErrNotFound。
+	WebsiteTask(ctx context.Context, workspace plugin.Workspace, url string) (int64, error)
 	// SaveTask 只在存着的 Revision 还等于 t.Revision 时写入，别处已经改过这个任务时返回 false。
 	// 它不改租约和 CardShownAt，租约只由 ClaimTask 和 RenewLease 写，CardShownAt 只由 MarkCardShown 写。
 	// t 已经结束时，它在同一个事务里把这个任务还没有回答的带话交给 t.CloseMessage，存下返回 true 的那些。
@@ -55,6 +57,7 @@ type FinishedTask struct {
 	Kind        task.Kind
 	Status      task.Status
 	ReportRunes int
+	WebsiteURL  string
 }
 
 type RunnerTasks interface {

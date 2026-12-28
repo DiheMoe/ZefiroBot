@@ -2,7 +2,7 @@ import type { ReactNode, Ref } from 'react'
 import type { TaskDetail } from '@/core/api'
 import { formatUSD } from '@/shared/money'
 import { formatDateTime, formatRelative } from '@/shared/time'
-import { Card, CopyButton, DescriptionList } from '@/shared/ui'
+import { Card, CopyButton, DescriptionList, ExternalLink } from '@/shared/ui'
 import { diffStatText, durationText, kindLabel, targetLabel } from './labels'
 
 function baseLabel(base: string, target: string): ReactNode {
@@ -18,6 +18,7 @@ export function TaskInfoCard({ ref, data, now }: { ref: Ref<HTMLElement>, data: 
       <DescriptionList
         items={[
           { label: '类型', value: kindLabel(task.kind) },
+          data.website_url !== '' && { label: '网页', value: <ExternalLink href={data.website_url}>{data.website_url}</ExternalLink> },
           { label: '仓库', value: targetLabel(task.target) },
           task.target !== '' && { label: '基准分支', value: baseLabel(data.base, task.target) },
           { label: '创建时间', value: formatDateTime(task.created_at) },

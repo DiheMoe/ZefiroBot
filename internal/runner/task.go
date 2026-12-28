@@ -40,6 +40,7 @@ const taskTextNote = "下面是超级用户确认过的任务原文，由机器�
 var prefaces = map[string]string{
 	api.KindDevelop: "任务种类：开发任务\n" + taskTextNote + "这个任务的交付物是当前分支上的提交和最终回答里的说明，按沙箱规则里“开发任务”一节完成。",
 	api.KindAnalyze: "任务种类：分析任务\n" + taskTextNote + "这个任务的交付物是最终回答里的报告，按沙箱规则里“分析任务”一节完成。",
+	api.KindWebsite: "任务种类：网页任务\n" + taskTextNote + "这个任务的交付物是构建好的网页、当前分支上的提交和最终回答里的说明，按沙箱规则里“网页任务”一节完成。",
 }
 
 func KnownKind(kind string) bool {

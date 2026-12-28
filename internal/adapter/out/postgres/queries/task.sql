@@ -1,12 +1,13 @@
 -- name: InsertTask :one
-INSERT INTO platform.tasks (kind, target, base, text, workspace_kind, workspace_id, openid, status, created_at)
-VALUES (@kind, @target, @base, @text, @workspace_kind, @workspace_id, @openid, @status, @created_at)
+INSERT INTO platform.tasks (kind, target, base, text, workspace_kind, workspace_id, openid, status, created_at, website_id, website_url)
+VALUES (@kind, @target, @base, @text, @workspace_kind, @workspace_id, @openid, @status, @created_at, @website_id, @website_url)
 RETURNING id;
 
 -- name: GetTask :one
 SELECT id, revision, kind, target, base, text, workspace_kind, workspace_id, openid, status, cancel_requested, failures,
        lease_expires_at, created_at, card_shown_at, confirmed_at, started_at, finished_at, progress,
-       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms
+       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms,
+       website_id, website_url
 FROM platform.tasks
 WHERE id = $1;
 
@@ -18,10 +19,18 @@ ORDER BY id DESC
 LIMIT @max_rows;
 
 -- name: FinishedTasks :many
-SELECT id, kind, status, char_length(answer)::integer AS report_runes
+SELECT id, kind, status, char_length(answer)::integer AS report_runes, website_url
 FROM platform.tasks
 WHERE workspace_kind = @workspace_kind AND workspace_id = @workspace_id AND finished_at > @since
 ORDER BY id;
+
+-- name: WebsiteTaskID :one
+SELECT id
+FROM platform.tasks
+WHERE workspace_kind = @workspace_kind AND workspace_id = @workspace_id AND kind = 'website' AND status = 'succeeded'
+  AND (@website_url::text = '' OR website_url = @website_url::text)
+ORDER BY id DESC
+LIMIT 1;
 
 -- name: SaveTask :execrows
 UPDATE platform.tasks
@@ -41,6 +50,8 @@ SET status = @status,
     cost_micro_usd = @cost_micro_usd,
     turns = @turns,
     duration_ms = @duration_ms,
+    website_id = @website_id,
+    website_url = @website_url,
     revision = revision + 1
 WHERE id = @id AND revision = @revision
   AND (sqlc.narg(read_lease_expires_at)::timestamptz IS NULL OR lease_expires_at = sqlc.narg(read_lease_expires_at));
@@ -54,7 +65,8 @@ WHERE id = @id AND answered_at IS NULL;
 -- name: UnfinishedTasks :many
 SELECT id, revision, kind, target, base, text, workspace_kind, workspace_id, openid, status, cancel_requested, failures,
        lease_expires_at, created_at, card_shown_at, confirmed_at, started_at, finished_at, progress,
-       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms
+       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms,
+       website_id, website_url
 FROM platform.tasks
 WHERE status = @status AND status IN ('pending', 'queued', 'running')
 ORDER BY id;
@@ -89,7 +101,8 @@ SET lease_expires_at = @lease_expires_at::timestamptz
 WHERE lease_id = @lease_id::text AND runner_id = @runner_id::text AND status = 'running'
 RETURNING id, revision, kind, target, base, text, workspace_kind, workspace_id, openid, status, cancel_requested, failures,
           lease_expires_at, created_at, card_shown_at, confirmed_at, started_at, finished_at, progress,
-          branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms;
+          branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms,
+       website_id, website_url;
 
 -- name: RenewLease :one
 WITH renewed AS (
@@ -141,7 +154,8 @@ SELECT EXISTS (
 -- name: LockTask :one
 SELECT id, revision, kind, target, base, text, workspace_kind, workspace_id, openid, status, cancel_requested, failures,
        lease_expires_at, created_at, card_shown_at, confirmed_at, started_at, finished_at, progress,
-       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms
+       branch, commits, files_changed, lines_added, lines_deleted, patch_path, answer, cost_micro_usd, turns, duration_ms,
+       website_id, website_url
 FROM platform.tasks
 WHERE id = $1
 FOR NO KEY UPDATE;

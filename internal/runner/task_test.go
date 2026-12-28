@@ -29,6 +29,7 @@ func TestATaskGoesFromCreateToRemoveAndReportsWhatTheSandboxLeftBehind(t *testin
 		}
 		wantSpec := SandboxSpec{
 			TaskID:     7,
+			Kind:       api.KindDevelop,
 			Repo:       "/repos/ZefiroBot/.git",
 			References: map[string]string{"ZerinoBot": "/repos/ZerinoBot/.git"},
 			WorkDir:    filepath.Join(h.data, "tasks", "7", "workspace"),

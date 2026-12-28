@@ -24,6 +24,12 @@ case "${task}" in
 	echo new >hello.txt && git commit --quiet -a -m 'feat: 后一个提交' >&2
 	rm -f ".git/objects/${blob:0:2}/${blob:2}"
 	;;
+*做一个网页*)
+	mkdir -p src dist/assets
+	echo dist >.gitignore && echo source >src/app.js
+	echo page >dist/index.html && echo built >dist/assets/app.js
+	git add . >&2 && git commit --quiet -m 'feat: 网页' >&2
+	;;
 *改掉分支名*)
 	echo hello >hello.txt && git add . >&2 && git commit --quiet -m 'feat: 分支改了名的提交' >&2
 	git branch -m feat/x

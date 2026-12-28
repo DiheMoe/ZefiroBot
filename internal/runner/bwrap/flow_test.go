@@ -1,6 +1,8 @@
 package bwrap
 
 import (
+	"archive/zip"
+	"bytes"
 	"context"
 	"encoding/json"
 	"log/slog"
@@ -35,6 +37,7 @@ type mainProgram struct {
 	message  *api.Message
 	events   []api.Event
 	answers  map[int64]string
+	website  api.WebsiteRequest
 	finished chan api.ResultRequest
 }
 
@@ -74,6 +77,11 @@ func (m *mainProgram) Answer(_ context.Context, _, messageID int64, text string)
 	defer m.mu.Unlock()
 	m.answers[messageID] = text
 	return nil
+}
+
+func (m *mainProgram) PublishWebsite(_ context.Context, _ int64, req api.WebsiteRequest) (string, error) {
+	m.website = req
+	return "", nil
 }
 
 func (m *mainProgram) Finish(_ context.Context, _ int64, result api.ResultRequest) error {
@@ -220,6 +228,36 @@ func TestATaskRunsInARealSandboxFromItsClaimToTheBranchInTheBareRepository(t *te
 	}
 	if patch, err := os.ReadFile(filepath.Join(f.data, "tasks", "7", "uncommitted.patch")); err != nil || !strings.Contains(string(patch), "draft.txt") {
 		t.Fatalf("saved patch = %q, %v, want the uncommitted file in it", patch, err)
+	}
+}
+
+func TestAWebsiteTaskHandsInTheBuiltPageAndOnlyTheCommittedSource(t *testing.T) {
+	f := startRunner(t, api.Task{ID: 8, Kind: api.KindWebsite, Text: "做一个网页"}, nil, nil)
+	if result := f.result(); result.Status != api.StatusSucceeded || result.Branch != "task/8" {
+		t.Fatalf("result = %+v, want the task to succeed with its branch stored", result)
+	}
+	for _, tt := range []struct {
+		name string
+		data []byte
+		want []string
+	}{
+		{"site", f.main.website.Site, []string{"assets/app.js", "index.html"}},
+		{"source", f.main.website.Source, []string{".gitignore", "src/app.js"}},
+	} {
+		r, err := zip.NewReader(bytes.NewReader(tt.data), int64(len(tt.data)))
+		if err != nil {
+			t.Fatalf("%s: %v", tt.name, err)
+		}
+		var files []string
+		for _, file := range r.File {
+			if !file.Mode().IsDir() {
+				files = append(files, file.Name)
+			}
+		}
+		slices.Sort(files)
+		if !slices.Equal(files, tt.want) {
+			t.Errorf("%s has %q, want %q", tt.name, files, tt.want)
+		}
 	}
 }
 

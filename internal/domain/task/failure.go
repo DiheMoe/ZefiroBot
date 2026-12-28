@@ -35,6 +35,7 @@ const (
 	FailureRunnerRestarted  FailureKind = "runner_restarted"
 	FailureRunnerPanicked   FailureKind = "runner_panicked"
 	FailureRunnerLost       FailureKind = "runner_lost"
+	FailureNotPublished     FailureKind = "not_published"
 	FailureMayBeIncomplete  FailureKind = "may_be_incomplete"
 	FailurePatchNotSaved    FailureKind = "patch_not_saved"
 	FailureCommitsNotStored FailureKind = "commits_not_stored"
@@ -77,6 +78,7 @@ var failureTexts = map[FailureKind]string{
 	FailureRunnerRestarted:  "Runner 重启，任务中断",
 	FailureRunnerPanicked:   "Runner 内部错误，任务中断，原因见 Runner 日志",
 	FailureRunnerLost:       "Runner 失联，任务租约已过期",
+	FailureNotPublished:     "网页未发布：{detail}",
 	FailureMayBeIncomplete:  "沙箱未正常收尾，提交和未提交的改动可能未完整保存",
 	FailurePatchNotSaved:    "未提交的改动保存失败，补丁保留在 Runner 数据目录的 {path} 中",
 	FailureCommitsNotStored: "提交保存到裸仓库失败，bundle 保留在 Runner 数据目录的 {path} 中",

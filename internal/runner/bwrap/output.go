@@ -12,6 +12,7 @@ import (
 	"syscall"
 
 	"github.com/DiheMoe/ZefiroBot/internal/runner"
+	api "github.com/DiheMoe/ZefiroBot/protocol/runner"
 )
 
 const (
@@ -155,4 +156,16 @@ func (b *sandbox) SavePatch(path string) (bool, error) {
 		return false, err
 	}
 	return true, nil
+}
+
+func (b *sandbox) Website() (site, source []byte, err error) {
+	builtSite, err := readPlain(filepath.Join(b.spec.Out, "site.zip"), api.MaxSiteBytes)
+	if err != nil {
+		return nil, nil, fmt.Errorf("构建结果：%w", err)
+	}
+	committed, err := readPlain(filepath.Join(b.spec.Out, "source.zip"), api.MaxSourceBytes)
+	if err != nil {
+		return nil, nil, fmt.Errorf("源代码：%w", err)
+	}
+	return []byte(builtSite), []byte(committed), nil
 }

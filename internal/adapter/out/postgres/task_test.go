@@ -535,3 +535,32 @@ func TestARelayRacingTheEndOfItsTaskIsEitherRefusedOrAnsweredThatTheTaskEnded(t 
 		}
 	})
 }
+
+func TestTheTaskOfAWebsiteIsFoundOnlyInItsWorkspaceAndOnlyOncePublished(t *testing.T) {
+	ctx, s := context.Background(), newTasks(t)
+	group := plugin.Workspace{Kind: plugin.Group, ID: "g"}
+	add := func(kind task.Kind, status task.Status, url string) int64 {
+		t.Helper()
+		added, err := s.AddTask(ctx, task.Task{Kind: kind, Text: "做一个网页", Workspace: group, RequesterID: "u", Status: status, CreatedAt: taskNow, WebsiteID: "site", WebsiteURL: url})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return added.ID
+	}
+	add(task.Website, task.Succeeded, "https://a.example")
+	changed := add(task.Website, task.Succeeded, "https://a.example")
+	latest := add(task.Website, task.Succeeded, "https://b.example")
+	add(task.Website, task.Failed, "https://b.example")
+	add(task.Develop, task.Succeeded, "https://b.example")
+
+	for url, want := range map[string]int64{"https://a.example": changed, "https://b.example": latest, "": latest} {
+		if id, err := s.WebsiteTask(ctx, group, url); err != nil || id != want {
+			t.Errorf("WebsiteTask(%q) = %d, %v, want %d", url, id, err, want)
+		}
+	}
+	for _, other := range []plugin.Workspace{{Kind: plugin.Group, ID: "other"}, {Kind: plugin.Private, ID: "g"}} {
+		if id, err := s.WebsiteTask(ctx, other, "https://a.example"); !errors.Is(err, port.ErrNotFound) {
+			t.Errorf("WebsiteTask in %+v = %d, %v, want ErrNotFound", other, id, err)
+		}
+	}
+}

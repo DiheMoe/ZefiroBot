@@ -31,6 +31,7 @@ func (h *handler) routeTasks(route func(string, endpoint)) {
 var taskKinds = map[taskrules.Kind]string{
 	taskrules.Develop: api.TaskDevelop,
 	taskrules.Analyze: api.TaskAnalyze,
+	taskrules.Website: api.TaskWebsite,
 }
 
 var taskStatuses = map[taskrules.Status]string{
@@ -125,6 +126,7 @@ func (h *handler) task(w http.ResponseWriter, r *http.Request, su *task.SuperUse
 		Messages:              make([]api.TaskMessage, len(messages)),
 		Failure:               result.FailureText(),
 		Branch:                result.Branch,
+		WebsiteURL:            t.PublishedURL(),
 		Commits:               append([]string{}, result.Commits...),
 		DiffStat:              diffStatOf(result.DiffStat),
 		HasPatch:              result.PatchPath != "",

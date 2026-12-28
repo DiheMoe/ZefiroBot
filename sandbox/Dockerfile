@@ -18,7 +18,7 @@ ARG NODE_SHA256=9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1
 ARG CLAUDE_CODE_VERSION=2.1.332
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends bubblewrap gh jq less procps ripgrep socat xz-utils \
+ && apt-get install -y --no-install-recommends bubblewrap gh jq less procps ripgrep socat xz-utils zip \
  && rm -rf /var/lib/apt/lists/*
 
 RUN curl -fsSLo /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \

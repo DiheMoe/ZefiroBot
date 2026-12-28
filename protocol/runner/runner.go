@@ -18,7 +18,10 @@
 // Runner 忽略响应里不认识的字段。
 package runner
 
-import "regexp"
+import (
+	"regexp"
+	"time"
+)
 
 const PathPrefix = "/api/runner/v1/"
 
@@ -28,6 +31,16 @@ const (
 	MaxResultBody = 2 << 20
 	MaxBody       = 64 << 10
 )
+
+const (
+	MaxSiteBytes   = 20 << 20
+	MaxSourceBytes = 10 << 20
+	// 两个 zip 在请求体里是 base64，比原来大三分之一。
+	MaxWebsiteBody = 41 << 20
+)
+
+// 主程序要等网页上传完，所以 WebsiteRequest 不用上面的 15 秒。
+const WebsiteTimeout = 100 * time.Second
 
 const (
 	MaxRepos        = 50
@@ -52,6 +65,7 @@ func ValidLeaseID(s string) bool {
 const (
 	KindDevelop = "develop"
 	KindAnalyze = "analyze"
+	KindWebsite = "website"
 )
 
 const (
@@ -100,7 +114,7 @@ type LeaseResponse struct {
 // Target 为空表示不指定仓库，否则是已登记的仓库名或者 https 地址。
 // Base 为空表示从默认的分支开始，已登记的仓库是 master，没有 master 时用 main，https 地址是远端的默认分支。
 // Base 不为空时是 task/<号>，要从 Runner 为这个目标维护的裸仓库里取。
-// 不指定仓库的开发任务的提交也存进一个裸仓库，所以它们同样可以接着做。
+// 不指定仓库的开发任务和网页任务的提交也存进一个裸仓库，所以它们同样可以接着做。
 type Task struct {
 	ID     int64  `json:"id"`
 	Kind   string `json:"kind"`
@@ -183,6 +197,19 @@ type AnswerRequest struct {
 	Text string `json:"text"`
 }
 
+// 做成了的网页任务要在交结果以前交它。
+// Site 是构建好的网页，index.html 在最外层，Source 是提交过的源代码，两个都是 zip。
+// 没收到响应时可以原样重发，链接不会变。
+type WebsiteRequest struct {
+	Site   []byte `json:"site"`
+	Source []byte `json:"source"`
+}
+
+// Failure 为空表示网页已经发布，否则是没有发布的原因，再发也是同样的结果。
+type WebsiteResponse struct {
+	Failure string `json:"failure"`
+}
+
 // Branch 为空或者是 task/<号>，PatchPath 和 Failure 的 Path 相对 Runner 的数据目录，不符合时主程序返回 400。
 // 这个请求不认租约，只要任务还在运行就收下，所以 Runner 重启以后可以替上一次留下的任务交结果。
 // 任务已经结束时，和存下的结果相同返回 204，不同返回 409，CostMicroUSD、Turns 和 DurationMS 不参与比较。
@@ -202,7 +229,7 @@ type ResultRequest struct {
 
 // 主程序不认识 Kind 时返回 400。
 // Kind 决定带哪个字段，漏带时用户看到的原因里会显示成 0 或者空的。
-// FailureOutOfMemory 带 MemoryLimit，FailureIdle 和 FailureTooLong 带 LimitMS，FailureNoResult 和 FailureBadExit 带 ExitCode，FailurePatchNotSaved 和 FailureCommitsNotStored 带 Path，FailureDescribed 带 Detail。
+// FailureOutOfMemory 带 MemoryLimit，FailureIdle 和 FailureTooLong 带 LimitMS，FailureNoResult 和 FailureBadExit 带 ExitCode，FailurePatchNotSaved 和 FailureCommitsNotStored 带 Path，FailureDescribed 和 FailureNotPublished 带 Detail。
 // FailureOutOfQuota 带 ResetsAtUnix，单位是秒，不知道额度什么时候恢复时不带。
 type Failure struct {
 	Kind         FailureKind `json:"kind"`
@@ -242,6 +269,7 @@ const (
 	FailureRunnerStopped   FailureKind = "runner_stopped"
 	FailureRunnerRestarted FailureKind = "runner_restarted"
 	FailureRunnerPanicked  FailureKind = "runner_panicked"
+	FailureNotPublished    FailureKind = "not_published"
 	// FailureMayBeIncomplete、FailurePatchNotSaved 和 FailureCommitsNotStored 跟在任务自己的原因后面，任务已经取消时也可能有。
 	FailureMayBeIncomplete  FailureKind = "may_be_incomplete"
 	FailurePatchNotSaved    FailureKind = "patch_not_saved"

@@ -38,12 +38,12 @@ func (l *loop) taskTools() []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        rules.StartTaskTool,
-			Description: "把改代码仓库或者分析仓库代码的工作交给沙箱里的编码代理。只在超级用户明确要求时调用，别人提出时告诉他要超级用户来说。只是写或者解释一段代码时直接回答。说不出用户最可能要的结果时先问他，说得出就直接发起，把你的理解写进任务原文。超级用户确认以后才开始。",
+			Description: "把改代码仓库、分析仓库代码或者做网页的工作交给沙箱里的编码代理。只在超级用户明确要求时调用，别人提出时告诉他要超级用户来说。只是写或者解释一段代码时直接回答。说不出用户最可能要的结果时先问他，说得出就直接发起，把你的理解写进任务原文。超级用户确认以后才开始。",
 			Params: []plugin.Param{
-				{Name: "kind", Description: "develop 改代码，analyze 只读代码、写报告。", Type: plugin.ParamString, Enum: []string{string(taskrules.Develop), string(taskrules.Analyze)}, Required: true},
+				{Name: "kind", Description: "develop 改代码，analyze 只读代码、写报告，website 做网页，能用 React 之类的框架，做完自动发布。一个文件就写得完的网页用 deploy_website。", Type: plugin.ParamString, Enum: []string{string(taskrules.Develop), string(taskrules.Analyze), string(taskrules.Website)}, Required: true},
 				{Name: "text", Description: taskTextParam, Type: plugin.ParamString, Required: true},
-				{Name: "target", Description: "目标仓库，已登记的写名字，用 task_status 查看，别的写 https:// 开头的地址。不涉及仓库或者写了 based_on 时不写。", Type: plugin.ParamString},
-				{Name: "based_on", Description: "接着做的开发任务的任务号，它必须有结果分支。新任务从那个分支开始，沿用它的目标。", Type: plugin.ParamInteger},
+				{Name: "target", Description: "目标仓库，已登记的写名字，用 task_status 查看，别的写 https:// 开头的地址。做网页、不涉及仓库或者写了 based_on 时不写。", Type: plugin.ParamString},
+				{Name: "based_on", Description: "接着做的开发或者网页任务的任务号，它必须有结果分支。新任务从那个分支开始，沿用它的目标。改网页任务做的网页时要写，链接不变。", Type: plugin.ParamInteger},
 			},
 			Permission: plugin.SuperUserOnly,
 			Run:        l.asTaskSuperUser(l.startTask),
@@ -335,6 +335,9 @@ func (s *Service) taskUpdates(ctx context.Context, workspace plugin.Workspace, s
 		line := fmt.Sprintf("任务 %d（%s）已经结束，状态：%s", t.ID, t.Kind.Label(), t.Status.Label())
 		if t.ReportRunes > 0 {
 			line += fmt.Sprintf("，最终回答共约 %d 字", t.ReportRunes)
+		}
+		if t.WebsiteURL != "" {
+			line += "，网页：" + t.WebsiteURL
 		}
 		lines = append(lines, line)
 	}

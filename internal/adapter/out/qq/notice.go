@@ -7,6 +7,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/qqmessage"
+	agentrules "github.com/DiheMoe/ZefiroBot/internal/domain/agent"
 	renderrules "github.com/DiheMoe/ZefiroBot/internal/domain/render"
 	taskrules "github.com/DiheMoe/ZefiroBot/internal/domain/task"
 	"github.com/DiheMoe/ZefiroBot/internal/lib/markdown"
@@ -46,6 +47,9 @@ func usageText(t taskrules.Task, now time.Time) string {
 func outcomeLines(t taskrules.Task) []string {
 	r := t.Result
 	var lines []string
+	if url := t.PublishedURL(); url != "" {
+		lines = append(lines, fmt.Sprintf("网页（%d 天后失效）：%s", agentrules.WebsiteDays, url))
+	}
 	if r.Branch != "" {
 		lines = append(lines, "分支："+r.Branch)
 	}

@@ -32,8 +32,12 @@ type Deps struct {
 	Tasks       port.Tasks
 	RunnerTasks port.RunnerTasks
 	Notifier    port.TaskNotifier
-	SuperUsers  []string
-	Logger      *slog.Logger
+	// Sources 为 nil 表示没有配置对象存储，这时不留网页的源代码，也不能调用 WebsiteSource。
+	Sources      port.ImageStore
+	ToolKeys     port.ToolKeys
+	WebsiteHosts map[string]port.WebsiteHost
+	SuperUsers   []string
+	Logger       *slog.Logger
 }
 
 type Service struct {
@@ -115,6 +119,7 @@ func (su *SuperUser) Start(ctx context.Context, req StartRequest) (Started, erro
 		return Started{}, err
 	}
 	target, base := req.Target, ""
+	var site port.Website
 	if req.BasedOn != 0 {
 		previous, err := su.s.d.Tasks.Task(ctx, req.BasedOn)
 		if err != nil {
@@ -126,8 +131,12 @@ func (su *SuperUser) Start(ctx context.Context, req StartRequest) (Started, erro
 		if req.Target != "" && req.Target != target {
 			return Started{}, ErrTargetMismatch
 		}
+		site = port.Website{ID: previous.WebsiteID, URL: previous.WebsiteURL}
 	} else if err := rules.CheckTarget(target, rules.KnownRepos(runners, now)); err != nil {
 		return Started{}, err
+	}
+	if req.Kind == rules.Website && target != "" {
+		return Started{}, rules.ErrWebsiteTarget
 	}
 	t, err := su.s.d.Tasks.AddTask(ctx, rules.Task{
 		Kind:        req.Kind,
@@ -138,6 +147,8 @@ func (su *SuperUser) Start(ctx context.Context, req StartRequest) (Started, erro
 		RequesterID: su.actor.ID,
 		Status:      rules.Pending,
 		CreatedAt:   now,
+		WebsiteID:   site.ID,
+		WebsiteURL:  site.URL,
 	})
 	if err != nil {
 		return Started{}, err

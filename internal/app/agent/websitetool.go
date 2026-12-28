@@ -15,8 +15,6 @@ import (
 )
 
 const (
-	websiteDays     = 7
-	websiteLifetime = websiteDays * 24 * time.Hour
 	websiteHomePage = "index.html"
 	// 所有的群共用托管服务的一个账号，它限制每小时新建几个网页。
 	newWebsitesPerTurn = 5
@@ -42,7 +40,7 @@ func (l *loop) deployWebsiteTool() plugin.Tool {
 	return plugin.Tool{
 		Name: rules.DeployWebsiteTool,
 		Description: fmt.Sprintf("发布一个网页，得到谁都能看的链接，%d 天后失效。做网页、网页小游戏，或者改之前发布的网页时用。"+
-			"没有后端，数据只能存在看的人的浏览器里。一次发布一个文件，小的网页把 CSS 和 JS 都写在 %s 里。", websiteDays, websiteHomePage),
+			"没有后端，数据只能存在看的人的浏览器里。一次发布一个文件，小的网页把 CSS 和 JS 都写在 %s 里。", rules.WebsiteDays, websiteHomePage),
 		Params: []plugin.Param{
 			{Name: "content", Description: "这个文件的完整内容，不能只写改动的部分。", Type: plugin.ParamString, Required: true},
 			{Name: "path", Description: "文件路径，例如 style.css，默认是 " + websiteHomePage + "。", Type: plugin.ParamString},
@@ -87,9 +85,9 @@ func (l *loop) deployWebsite(ctx context.Context, call plugin.ToolCall) (plugin.
 	}
 	l.s.d.Logger.InfoContext(ctx, "智能对话发布了网页", "actor_openid", plugin.ShortID(call.Actor.ID),
 		"workspace_kind", string(l.workspace.Kind), "workspace_id", l.workspace.ID, "service", service, "site_id", site.ID, "path", file.Path, "bytes", len(file.Data))
-	text := fmt.Sprintf("发布好了，链接是 %s 。回答里先写超链接 [名字](链接)，再把完整的链接单独写一行，并告诉用户 %d 天后失效。回答要短，长的回答会画成图片，图片里的链接点不了。", site.URL, websiteDays)
+	text := fmt.Sprintf("发布好了，链接是 %s 。回答里先写超链接 [名字](链接)，再把完整的链接单独写一行，并告诉用户 %d 天后失效。回答要短，长的回答会画成图片，图片里的链接点不了。", site.URL, rules.WebsiteDays)
 	// 网页这时已经公开，所以没有记下来也要把链接交给用户。
-	err = l.s.d.Websites.SaveWebsite(ctx, l.workspace, service, site, time.Now().Add(websiteLifetime))
+	err = l.s.d.Websites.SaveWebsite(ctx, l.workspace, service, site, time.Now().Add(rules.WebsiteLifetime))
 	if err != nil {
 		l.s.warn(ctx, l.workspace, "记下发布的网页失败", err)
 	}
@@ -114,7 +112,7 @@ func (l *loop) publishWebsite(ctx context.Context, link string, file port.Websit
 	key := l.toolKeys[rules.DeployWebsiteTool]
 	host := l.s.d.WebsiteHosts[key.Service]
 	if link == "" {
-		site, err := host.CreateWebsite(ctx, key.APIKey, file, websiteLifetime)
+		site, err := host.CreateWebsite(ctx, key.APIKey, []port.WebsiteFile{file}, rules.WebsiteLifetime)
 		site.URL = trimWebsiteURL(site.URL)
 		return site, err
 	}
@@ -122,7 +120,7 @@ func (l *loop) publishWebsite(ctx context.Context, link string, file port.Websit
 	if err != nil {
 		return port.Website{}, err
 	}
-	return site, host.PutWebsiteFile(ctx, key.APIKey, site.ID, file, websiteLifetime)
+	return site, host.PutWebsiteFile(ctx, key.APIKey, site.ID, file, rules.WebsiteLifetime)
 }
 
 func (t *turn) countNewWebsite() bool {

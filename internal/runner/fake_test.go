@@ -56,6 +56,9 @@ type fakeAPI struct {
 	renewErr    error
 	reportPanic bool
 	finishErrs  []error
+	siteErrs    []error
+	siteFailure string
+	published   int
 	answerErr   error
 	answerDelay time.Duration
 	askErrs     []error
@@ -176,6 +179,18 @@ func (a *fakeAPI) Answer(ctx context.Context, _, messageID int64, text string) e
 	return nil
 }
 
+func (a *fakeAPI) PublishWebsite(context.Context, int64, api.WebsiteRequest) (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if len(a.siteErrs) > 0 {
+		err := a.siteErrs[0]
+		a.siteErrs = a.siteErrs[1:]
+		return "", err
+	}
+	a.published++
+	return a.siteFailure, nil
+}
+
 func (a *fakeAPI) Finish(ctx context.Context, taskID int64, result api.ResultRequest) error {
 	a.journal.add("api finish %d", taskID)
 	if err := ctx.Err(); err != nil {
@@ -216,6 +231,8 @@ type fakeSandbox struct {
 	storeErr   error
 	patch      string
 	patchErr   error
+	site       []byte
+	source     []byte
 }
 
 func (b *fakeSandbox) end(ending Ending) {
@@ -308,6 +325,10 @@ func (b *fakeSandbox) StoreCommits(ctx context.Context, repo string) error {
 		return err
 	}
 	return b.storeErr
+}
+
+func (b *fakeSandbox) Website() (site, source []byte, err error) {
+	return b.site, b.source, nil
 }
 
 func (b *fakeSandbox) SavePatch(path string) (bool, error) {

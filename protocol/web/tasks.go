@@ -5,6 +5,7 @@ import "time"
 const (
 	TaskDevelop = "develop"
 	TaskAnalyze = "analyze"
+	TaskWebsite = "website"
 )
 
 const (
@@ -100,6 +101,7 @@ type TaskDetail struct {
 	Messages              []TaskMessage  `json:"messages"`
 	Failure               string         `json:"failure"`
 	Branch                string         `json:"branch"`
+	WebsiteURL            string         `json:"website_url"`
 	Commits               []string       `json:"commits"`
 	DiffStat              *DiffStat      `json:"diff_stat,omitempty"`
 	HasPatch              bool           `json:"has_patch"`

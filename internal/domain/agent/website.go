@@ -1,6 +1,14 @@
 package agent
 
-import "regexp"
+import (
+	"regexp"
+	"time"
+)
+
+const (
+	WebsiteDays     = 7
+	WebsiteLifetime = WebsiteDays * 24 * time.Hour
+)
 
 var websitePath = regexp.MustCompile(`^[A-Za-z0-9_-][A-Za-z0-9._-]*(/[A-Za-z0-9_-][A-Za-z0-9._-]*)*$`)
 

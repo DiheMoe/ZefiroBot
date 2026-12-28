@@ -117,5 +117,13 @@ if [ "${commits}" -gt 0 ]; then
 	write /out/diffstat.txt g diff-tree -r --numstat "${base}" "${ref}" ||
 		failout "写改动统计失败" /out/diffstat.txt.part
 fi
+if [ "${TASK_KIND:-}" = website ]; then
+	if [ -f dist/index.html ]; then
+		(cd dist && zip -qr /out/site.zip .) >&2 || failout "打包网页失败" /out/site.zip
+	fi
+	if g rev-parse --verify --quiet "${ref}" >/dev/null; then
+		g archive --format=zip --output=/out/source.zip "${ref}" >&2 || failout "打包源代码失败" /out/source.zip
+	fi
+fi
 [ "${outfail}" = false ] || exit 4
 exit "${code}"

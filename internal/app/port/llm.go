@@ -196,7 +196,7 @@ type LLM interface {
 	// 不加的话，旧回复的思考内容会和改了写法的请求一起发回去，检查思考内容之前的全部内容的服务商会返回 400。
 	WireVersion() int
 	// DefersTools 返回 false 时，请求里不能有 Deferred 的工具。
-	DefersTools(baseURL string) bool
+	DefersTools(baseURL, model string) bool
 }
 
 type BudgetAlerts interface {

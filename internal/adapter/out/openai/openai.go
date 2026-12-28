@@ -22,6 +22,8 @@ import (
 // 这个数字要按用量校准。
 const cacheTTL = 30 * time.Minute
 
+const officialHost = "api.openai.com"
+
 var spendLimitCodes = []string{
 	"insufficient_quota",
 	"credit_balance_exhausted",
@@ -72,6 +74,13 @@ type property struct {
 	Type        any      `json:"type"`
 	Description string   `json:"description"`
 	Enum        []string `json:"enum,omitempty"`
+}
+
+// additionalTools 从它在对话里的位置起多给模型几个工具，前面的提示缓存不受影响。
+type additionalTools struct {
+	Type  string         `json:"type"`
+	Role  string         `json:"role"`
+	Tools []functionTool `json:"tools"`
 }
 
 type callOutput struct {
@@ -211,7 +220,7 @@ func (c *Client) complete(ctx context.Context, req port.LLMRequest) (port.LLMRes
 }
 
 // newRequest 写系统提示、工具列表或历史的写法变了时加一，原因见 port.LLM。
-const wireVersion = 0
+const wireVersion = 1
 
 func newRequest(req port.LLMRequest) (request, error) {
 	r := request{
@@ -232,14 +241,19 @@ func newRequest(req port.LLMRequest) (request, error) {
 	if req.Effort != "" {
 		r.Reasoning = &reasoningOptions{Effort: req.Effort}
 	}
+	deferred := map[string]functionTool{}
 	for _, d := range req.Tools {
+		if d.Deferred {
+			deferred[d.Name] = newFunctionTool(d)
+			continue
+		}
 		r.Tools = append(r.Tools, newFunctionTool(d))
 	}
 	if req.ForbidToolCalls && len(r.Tools) > 0 {
 		r.ToolChoice = "none"
 	}
 	for _, msg := range req.Messages {
-		items, err := inputItems(msg, req.Images)
+		items, err := inputItems(msg, req.Images, deferred)
 		if err != nil {
 			return request{}, err
 		}
@@ -262,16 +276,27 @@ func newFunctionTool(d agent.ToolDecl) functionTool {
 	return functionTool{Type: "function", Name: d.Name, Description: d.Description, Parameters: params, Strict: true}
 }
 
-func inputItems(msg agent.ModelMessage, images map[string][]byte) ([]any, error) {
+// 加载过的工具从 deferred 里删掉，这样重复加载时不会声明两遍。
+func inputItems(msg agent.ModelMessage, images map[string][]byte, deferred map[string]functionTool) ([]any, error) {
 	// function_call_output 没有表示出错的字段，所以出错的结果在文字前面标出来。
 	if msg.Results != nil {
 		items := make([]any, len(msg.Results))
+		var loaded []functionTool
 		for i, r := range msg.Results {
 			output := r.Text
 			if r.Error {
 				output = errorPrefix + output
 			}
 			items[i] = callOutput{Type: "function_call_output", CallID: r.UseID, Output: output}
+			for _, name := range r.Loads {
+				if t, ok := deferred[name]; ok {
+					loaded = append(loaded, t)
+					delete(deferred, name)
+				}
+			}
+		}
+		if len(loaded) > 0 {
+			items = append(items, additionalTools{Type: "additional_tools", Role: "developer", Tools: loaded})
 		}
 		return items, nil
 	}
@@ -478,6 +503,14 @@ func (c *Client) CacheTTL() time.Duration { return cacheTTL }
 
 func (c *Client) WireVersion() int { return wireVersion }
 
-func (c *Client) DefersTools(string) bool { return false }
+// 官方文档写明这些模型不支持 tool_search，更新的模型都支持。
+var cannotDeferTools = []string{"gpt-4", "gpt-5.1", "gpt-5.2", "gpt-5.3", "gpt-5.4-nano", "gpt-5.5-pro"}
+
+// 中转站不一定认识 additional_tools。
+func (c *Client) DefersTools(baseURL, model string) bool {
+	u, err := url.Parse(baseURL)
+	return err == nil && u.Hostname() == officialHost &&
+		!slices.ContainsFunc(cannotDeferTools, func(old string) bool { return strings.HasPrefix(model, old) })
+}
 
 var _ port.LLM = (*Client)(nil)

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -457,6 +458,51 @@ func TestRequestDeclaresStrictFunctionsAndSendsOutputsBackAfterTheReplayedCallAn
 	}
 	if !reflect.DeepEqual(input[4:], want) {
 		t.Fatalf("function call outputs = %v", input[4:])
+	}
+}
+
+func TestALoadedToolIsDeclaredOnceRightAfterTheResultsThatLoadedItAndNotUpFront(t *testing.T) {
+	client, base, got := fakeServer(t, http.StatusOK, "data: "+completed+"\n\n")
+	call := func(id string) agent.ModelMessage {
+		return agent.ModelMessage{Reply: &agent.Reply{Protocol: agent.OpenAI, Raw: []byte(`[{"type":"function_call","call_id":"` + id + `","name":"load_tools","arguments":"{}"}]`)}}
+	}
+	loads := func(id string) agent.ModelMessage {
+		return agent.ModelMessage{Results: []agent.ToolResult{{UseID: id, Name: "load_tools", Text: "加载好了", Loads: []string{"dice_roll", "dice_removed"}}}}
+	}
+
+	_, err := client.Complete(context.Background(), port.LLMRequest{
+		Endpoint: port.Endpoint{BaseURL: base, APIKey: "key"},
+		Model:    "m",
+		Tools:    []agent.ToolDecl{{Name: "clock", Description: "查时间"}, {Name: "dice_roll", Description: "掷骰子", Deferred: true}},
+		Messages: []agent.ModelMessage{{User: []agent.Part{{Text: "掷个骰子"}}}, call("c1"), loads("c1"), call("c2"), loads("c2")},
+	})
+
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(tools any) []string {
+		var out []string
+		for _, tool := range tools.([]any) {
+			out = append(out, tool.(map[string]any)["name"].(string))
+		}
+		return out
+	}
+	if up := names(got.body["tools"]); !slices.Equal(up, []string{"clock"}) {
+		t.Fatalf("tools = %q, want only clock up front", up)
+	}
+	var types []string
+	for _, item := range got.body["input"].([]any) {
+		item := item.(map[string]any)
+		typ, _ := item["type"].(string)
+		types = append(types, typ)
+		if typ == "additional_tools" {
+			if loaded := names(item["tools"]); item["role"] != "developer" || !slices.Equal(loaded, []string{"dice_roll"}) {
+				t.Fatalf("additional tools = %v, want dice_roll from the developer", item)
+			}
+		}
+	}
+	if want := []string{"", "function_call", "function_call_output", "additional_tools", "function_call", "function_call_output"}; !slices.Equal(types, want) {
+		t.Fatalf("input items = %q, want %q", types, want)
 	}
 }
 

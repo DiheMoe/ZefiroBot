@@ -629,7 +629,7 @@ func (f *fakeLLM) CacheTTL() time.Duration { return fakeCacheTTL }
 
 func (f *fakeLLM) WireVersion() int { return 0 }
 
-func (f *fakeLLM) DefersTools(string) bool { return f.defers }
+func (f *fakeLLM) DefersTools(string, string) bool { return f.defers }
 
 func answer(text string, prompt int64) port.LLMResponse {
 	return port.LLMResponse{Raw: []byte(`[]`), Text: text, StopReason: rules.StopEnd, Usage: rules.Usage{Input: prompt}}

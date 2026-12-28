@@ -86,7 +86,7 @@ func (m ResolvedModel) CacheTTL() time.Duration { return m.llm.CacheTTL() }
 
 func (m ResolvedModel) WireVersion() int { return m.llm.WireVersion() }
 
-func (m ResolvedModel) DefersTools() bool { return m.llm.DefersTools(m.Provider.BaseURL) }
+func (m ResolvedModel) DefersTools() bool { return m.llm.DefersTools(m.Provider.BaseURL, m.Model) }
 
 // 摘要和整理记忆各是一次单独的纯文字请求，用最低的档位，因为输出上限包含思考用的 token，档位高时会写不完。
 // 没有给这个模型选档位、又不知道它支持哪些档位时不发档位，因为有的模型不接受任何档位。

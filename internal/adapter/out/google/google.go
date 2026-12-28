@@ -548,6 +548,6 @@ func (c *Client) CacheTTL() time.Duration { return cacheTTL }
 
 func (c *Client) WireVersion() int { return wireVersion }
 
-func (c *Client) DefersTools(string) bool { return false }
+func (c *Client) DefersTools(string, string) bool { return false }
 
 var _ port.LLM = (*Client)(nil)

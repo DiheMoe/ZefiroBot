@@ -815,7 +815,7 @@ func (c *Client) CacheTTL() time.Duration { return cacheTTL }
 func (c *Client) WireVersion() int { return wireVersion }
 
 // 中转站不一定认识 defer_loading 和 tool_reference。
-func (c *Client) DefersTools(baseURL string) bool { return official(baseURL) }
+func (c *Client) DefersTools(baseURL, _ string) bool { return official(baseURL) }
 
 func official(baseURL string) bool {
 	u, err := url.Parse(baseURL)

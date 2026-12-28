@@ -124,7 +124,9 @@ var refusedStatuses = []int{403, 412, 429, 503, 521}
 const (
 	notMentionedText = "只能读对话里出现过的链接。这个链接没有在用户的消息正文、搜索结果或读过的网页里出现过，请照抄出现过的链接。引用的消息和语音转的文字里的链接不算，要读的话请用户把链接直接发出来。"
 	blockedText      = "这个地址不允许访问。只能读公网上 http 或 https 的网页，端口只能是 80 或 443。"
-	unsupportedText  = "暂不支持这种类型的内容，只能读网页、纯文本和 JSON。"
+	unsupportedText  = "暂不支持这种类型的内容，只能读网页、纯文本、JSON 和图片。"
+	scriptImageText  = "这个链接是图片，脚本里看不了，不要写在脚本里，直接调用 web_fetch。"
+	brokenImageText  = "这张图片读不出来，它可能太大，或者不是 JPEG、PNG、GIF 或 WebP。"
 	walledText       = "这个页面需要登录或验证，读不到。可以请用户把正文贴出来。"
 	emptyPageText    = "这个网页没有读到正文，它可能要在浏览器里才能显示。"
 	fetchTimeoutText = "读取超时了。"
@@ -135,7 +137,7 @@ const (
 func (l *loop) webFetchTool() plugin.Tool {
 	return plugin.Tool{
 		Name:        rules.WebFetchTool,
-		Description: "读一个网页的正文，每页约 4000 字。只能读用户的消息正文、搜索结果和读过的网页里出现过的链接，要照抄。",
+		Description: "读一个网页的正文，每页约 4000 字，也能看图片链接。只能读用户的消息正文、搜索结果和读过的网页里出现过的链接，要照抄。",
 		Params: []plugin.Param{
 			{Name: "url", Description: "http 或 https 链接。", Type: plugin.ParamString, Required: true},
 			{Name: "page", Description: "第几页，默认 1。", Type: plugin.ParamInteger},
@@ -143,12 +145,12 @@ func (l *loop) webFetchTool() plugin.Tool {
 		Returns:    `{"title": 标题或者 null, "url", "text": 整篇正文，不用写 page, "truncated": text 只有前面的部分时是 true}`,
 		Permission: plugin.Everyone,
 		Run: func(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
-			return l.webFetch(ctx, call, l.mentions)
+			return l.webFetch(ctx, call, l.mentions, false)
 		},
 	}
 }
 
-func (l *loop) webFetch(ctx context.Context, call plugin.ToolCall, mentioned func(link string) bool) (plugin.ToolReply, error) {
+func (l *loop) webFetch(ctx context.Context, call plugin.ToolCall, mentioned func(link string) bool, inScript bool) (plugin.ToolReply, error) {
 	var args struct {
 		URL  string `json:"url"`
 		Page *int   `json:"page"`
@@ -162,7 +164,12 @@ func (l *loop) webFetch(ctx context.Context, call plugin.ToolCall, mentioned fun
 		return toolError(notMentionedText), nil
 	}
 	page, cost, failure, err := l.s.loadPage(ctx, l.workspace, link, l.toolKeys[rules.WebSearchTool])
-	if err != nil {
+	switch {
+	case errors.Is(err, port.ErrImageContent) && inScript:
+		return toolError(scriptImageText), nil
+	case errors.Is(err, port.ErrImageContent):
+		return l.fetchImage(ctx, call.Args, link)
+	case err != nil:
 		return plugin.ToolReply{}, err
 	}
 	if failure != "" {
@@ -196,6 +203,30 @@ func (l *loop) webFetch(ctx context.Context, call plugin.ToolCall, mentioned fun
 		Truncated bool    `json:"truncated"`
 	}{orNull(title), page.URL, page.Text, page.Truncated})
 	return plugin.ToolReply{Text: b.String(), Data: data, CostMicroUSD: int64(cost)}, err
+}
+
+func (l *loop) fetchImage(ctx context.Context, args json.RawMessage, link string) (plugin.ToolReply, error) {
+	if l.s.d.ImageStore == nil {
+		return toolError(unsupportedText), nil
+	}
+	select {
+	case l.s.transfers <- struct{}{}:
+		defer func() { <-l.s.transfers }()
+	case <-ctx.Done():
+		return plugin.ToolReply{}, ctx.Err()
+	}
+	file, err := l.s.d.Downloads.Download(ctx, link, maxImageDownload)
+	if err != nil {
+		l.s.d.Logger.DebugContext(ctx, "下载链接里的图片失败", "workspace_kind", string(l.workspace.Kind), "workspace_id", l.workspace.ID, "error", err)
+		return toolError(brokenImageText), nil
+	}
+	image, err := l.storeFitted(ctx, file.Data)
+	if err != nil {
+		l.s.warn(ctx, l.workspace, "收下链接里的图片失败，模型看不到它", err)
+		return toolError(brokenImageText), nil
+	}
+	l.keepToolImage(rules.WebFetchTool, args, toolImage{modelImage: &image})
+	return plugin.ToolReply{Text: "这个链接是一张图片，编号 " + rules.ImageID(image.Key) + "。"}, nil
 }
 
 // 返回空字符串表示 err 不是这几种失败，由 execute 记日志。

@@ -179,7 +179,7 @@ func (r *scriptRun) readOnlyTools() []workspaceTool {
 			continue
 		case t.Name == rules.WebFetchTool:
 			t.Run = func(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
-				return r.l.webFetch(ctx, call, r.mentions)
+				return r.l.webFetch(ctx, call, r.mentions, true)
 			}
 		case t.Name == rules.CallToolTool:
 			t.Run = func(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {

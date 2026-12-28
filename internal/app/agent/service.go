@@ -95,7 +95,7 @@ type Service struct {
 	pages  pageCache
 	wake   chan plugin.Workspace
 	idle   chan idleConversation
-	// 转存的文件整个放在内存里，几个人同时转存会占满内存，所以一个进程一次只转存一个。
+	// 从链接下载的文件整个放在内存里，几个人同时下载会占满内存，所以一个进程一次只下载一个。
 	transfers chan struct{}
 }
 

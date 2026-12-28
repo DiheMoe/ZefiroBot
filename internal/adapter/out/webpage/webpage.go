@@ -125,6 +125,8 @@ func (f *Fetcher) Fetch(ctx context.Context, link string) (port.WebPage, error) 
 	switch {
 	case slices.Contains(textTypes, media):
 		limit = port.PageTextLimit + 1
+	case strings.HasPrefix(media, "image/"):
+		return port.WebPage{}, port.ErrImageContent
 	case media != "text/html" && media != "application/xhtml+xml":
 		return port.WebPage{}, fmt.Errorf("%w：%s", port.ErrUnsupportedContent, media)
 	}

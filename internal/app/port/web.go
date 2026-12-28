@@ -36,6 +36,7 @@ var (
 	ErrBlockedAddress     = errors.New("这个地址不允许访问")
 	ErrUnreachable        = errors.New("连不上网站")
 	ErrUnsupportedContent = errors.New("不支持这种类型的内容")
+	ErrImageContent       = errors.New("内容是图片")
 	ErrComplexPage        = errors.New("网页的结构太复杂")
 	ErrFileTooLarge       = errors.New("文件太大")
 )
@@ -61,7 +62,7 @@ type WebPage struct {
 const PageTextLimit = 256 << 10
 
 type PageFetcher interface {
-	// Fetch 在地址不允许访问时返回 ErrBlockedAddress，连不上网站、跳转太多次或者读到一半出错时返回 ErrUnreachable，状态码不是 200 时返回 *PageStatusError，内容不是网页、纯文本或 JSON 时返回 ErrUnsupportedContent，网页嵌套得太深或者解析要的内存太多时返回 ErrComplexPage。
+	// Fetch 在地址不允许访问时返回 ErrBlockedAddress，连不上网站、跳转太多次或者读到一半出错时返回 ErrUnreachable，状态码不是 200 时返回 *PageStatusError，内容是图片时返回 ErrImageContent，不是网页、纯文本或 JSON 时返回 ErrUnsupportedContent，网页嵌套得太深或者解析要的内存太多时返回 ErrComplexPage。
 	// 纯文本、Markdown 和 JSON 最多读 PageTextLimit+1 字节。
 	Fetch(ctx context.Context, link string) (WebPage, error)
 }

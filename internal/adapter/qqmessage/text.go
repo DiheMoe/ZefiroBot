@@ -55,8 +55,8 @@ func omittedNote(left int) string {
 }
 
 // 只有群里能 @ 人，私聊里忽略 mentions。
-// @ 只在 Markdown 消息里有效，所以群里有 mentions 时总是按 Markdown 发，markdown 为 false 时让 text 仍然按原样显示。
-func TextMessage(kind plugin.WorkspaceKind, mentions []string, text string, markdown bool) *message.Message {
+// @ 只在 Markdown 消息里有效，所以群里有 mentions 时总是按 Markdown 发，asMarkdown 为 false 时让 text 仍然按原样显示。
+func TextMessage(kind plugin.WorkspaceKind, mentions []string, text string, asMarkdown bool) *message.Message {
 	var parts []string
 	if kind == plugin.Group {
 		for _, id := range mentions {
@@ -64,11 +64,11 @@ func TextMessage(kind plugin.WorkspaceKind, mentions []string, text string, mark
 		}
 	}
 	text = message.EscapeTags(text)
-	if !markdown && len(parts) > 0 {
-		text = Literal(text)
+	if !asMarkdown && len(parts) > 0 {
+		text = markdown.Literal(text)
 	}
 	content := strings.Join(append(parts, text), " ")
-	if markdown || len(parts) > 0 {
+	if asMarkdown || len(parts) > 0 {
 		return message.Markdown(content)
 	}
 	return message.Text(content)

@@ -15,6 +15,9 @@ import (
 	"github.com/DiheMoe/ZefiroBot/internal/plugin/exchange"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin/exchange/bankofchina"
 	exchangepg "github.com/DiheMoe/ZefiroBot/internal/plugin/exchange/postgres"
+	"github.com/DiheMoe/ZefiroBot/internal/plugin/imagesearch"
+	"github.com/DiheMoe/ZefiroBot/internal/plugin/imagesearch/saucenao"
+	"github.com/DiheMoe/ZefiroBot/internal/plugin/imagesearch/tracemoe"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin/lottery"
 	lotterypg "github.com/DiheMoe/ZefiroBot/internal/plugin/lottery/postgres"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin/qa"
@@ -46,6 +49,9 @@ var installedPlugins = []installedPlugin{
 		return lottery.New(lotterypg.New(d.pool), d.messenger(lottery.ID), d.nicknames, d.logger.With("plugin", lottery.ID))
 	}, migrations: lotterypg.Migrations},
 	{build: func(d pluginDeps) plugin.Plugin { return qa.New(qapg.New(d.pool)) }, migrations: qapg.Migrations},
+	{build: func(d pluginDeps) plugin.Plugin {
+		return imagesearch.New(saucenao.New(), tracemoe.New(), d.logger.With("plugin", imagesearch.ID))
+	}},
 }
 
 func loadPlugins(d pluginDeps) (*accessrules.Installed, []plugin.Plugin, []postgres.MigrationSet) {

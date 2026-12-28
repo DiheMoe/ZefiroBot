@@ -131,22 +131,25 @@ func imagesOf(attachments []event.Attachment) []agentrules.Image {
 
 // 被引用的正文里的 @ 标记分不清是平台写的还是用户手打的，所以和表情一起去掉。
 func quoteOf(m *event.Message) *agentrules.Quote {
-	ref := m.MessageScene.RefMsgIdx()
-	if ref == "" {
+	e := quotedMessage(m)
+	_, text := plugin.Mentions(withoutFaces(e.Content))
+	q := agentrules.Quote{Text: strings.TrimSpace(text), Voices: voicesOf(e.Attachments), Images: imagesOf(e.Attachments)}
+	if q.Empty() {
 		return nil
 	}
-	for _, e := range m.Elements {
-		if e.MsgIdx != ref {
-			continue
+	return &q
+}
+
+// 没有引用消息时返回零值。
+func quotedMessage(m *event.Message) event.MsgElement {
+	if ref := m.MessageScene.RefMsgIdx(); ref != "" {
+		for _, e := range m.Elements {
+			if e.MsgIdx == ref {
+				return e
+			}
 		}
-		_, text := plugin.Mentions(withoutFaces(e.Content))
-		q := agentrules.Quote{Text: strings.TrimSpace(text), Voices: voicesOf(e.Attachments), Images: imagesOf(e.Attachments)}
-		if q.Empty() {
-			return nil
-		}
-		return &q
 	}
-	return nil
+	return event.MsgElement{}
 }
 
 func agentInput(group, toMe bool, text string) (string, bool) {

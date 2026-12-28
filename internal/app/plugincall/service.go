@@ -43,17 +43,18 @@ func (s *Service) Plugins() []Plugin {
 }
 
 type Message struct {
-	Workspace plugin.Workspace
-	Actor     plugin.Actor
-	Args      string
-	ReplyTo   string
-	ReplyAt   time.Time
-	Images    []string
-	Mentioned []string
+	Workspace    plugin.Workspace
+	Actor        plugin.Actor
+	Args         string
+	ReplyTo      string
+	ReplyAt      time.Time
+	Images       []string
+	QuotedImages []string
+	Mentioned    []string
 }
 
 func (s *Service) callOf(m Message) plugin.Call {
-	return plugin.Call{Workspace: m.Workspace, Actor: m.Actor, Args: m.Args, ReplyTo: m.ReplyTo, ReplyAt: m.ReplyAt, Images: s.attachmentsOf(m.Images), Mentioned: m.Mentioned}
+	return plugin.Call{Workspace: m.Workspace, Actor: m.Actor, Args: m.Args, ReplyTo: m.ReplyTo, ReplyAt: m.ReplyAt, Images: s.attachmentsOf(m.Images), QuotedImages: s.attachmentsOf(m.QuotedImages), Mentioned: m.Mentioned}
 }
 
 type PluginError struct {

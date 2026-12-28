@@ -125,7 +125,7 @@ func messageOf(c *zerino.Ctx, text string) (plugincall.Message, bool) {
 		return plugincall.Message{}, false
 	}
 	m, _ := event.MessageOf(c.Event())
-	return plugincall.Message{Workspace: workspace, Actor: actor, Args: stripTags(c, text), ReplyTo: m.MsgID, ReplyAt: time.Now(), Images: imageURLs(m.Attachments), Mentioned: mentioned(c)}, true
+	return plugincall.Message{Workspace: workspace, Actor: actor, Args: stripTags(c, text), ReplyTo: m.MsgID, ReplyAt: time.Now(), Images: imageURLs(m.Attachments), QuotedImages: imageURLs(quotedMessage(m).Attachments), Mentioned: mentioned(c)}, true
 }
 
 func mentioned(c *zerino.Ctx) []string {

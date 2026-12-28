@@ -1,4 +1,4 @@
-package qqmessage
+package markdown
 
 import (
 	"regexp"

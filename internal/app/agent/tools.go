@@ -369,6 +369,7 @@ func (l *loop) execute(ctx context.Context, tool workspaceTool, args json.RawMes
 		ReplyTo:   l.newest.ReplyTo,
 		ReplyAt:   l.newest.At,
 		Mentioned: l.mentioned,
+		Image:     l.imageForPlugin,
 	}
 	done := make(chan toolOutcome, 1)
 	go func() {

@@ -18,7 +18,7 @@ const (
 	renderToolTimeout = time.Minute
 	turnRenders       = 5
 
-	embedText        = "可以放图片，地址写 " + renderrules.ImageScheme + "编号，或者写 " + renderrules.ImageScheme + latestImage + "，表示用户最近发来的图片。网上的图片加载不了。"
+	embedText        = "可以放图片，地址写 " + renderrules.ImageScheme + "编号，或者写 " + renderrules.ImageScheme + plugin.LatestImage + "，表示用户最近发来的图片。网上的图片加载不了。"
 	renderedText     = "画好了，编号 %s，程序会把它放在你的回答前面一起发给用户。一次回答只带最后画的一张图，之前画的也要发就用 " + rules.SendMessageTool + "。%s回答里用一两句话说明就行，不要重复图里的内容，也不要写编号。"
 	lookAtItText     = "画出来的样子在后面，是缩小过的，字小看不清不算错，真的画错了才改好再画一次。"
 	tooTallText      = "没有画出来。内容太长，一张图放不下，删短以后再画。"

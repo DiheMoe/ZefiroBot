@@ -50,7 +50,7 @@ func (l *loop) sendMessageTool(images bool) plugin.Tool {
 		{Name: "group", Description: "发到哪个群，写完整的群名。", Type: plugin.ParamString},
 	}
 	if images {
-		params = append(params, plugin.Param{Name: "image", Description: "要发的图片的编号，或者写 " + latestImage + "，表示用户最近发来的图片。和 text 只能写一个。", Type: plugin.ParamString})
+		params = append(params, plugin.Param{Name: "image", Description: "要发的图片的编号，或者写 " + plugin.LatestImage + "，表示用户最近发来的图片。和 text 只能写一个。", Type: plugin.ParamString})
 	}
 	return plugin.Tool{
 		Name:        rules.SendMessageTool,

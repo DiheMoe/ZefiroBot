@@ -197,14 +197,16 @@ func (k CommandKind) Recognizer() func(ctx context.Context, call Call) (bool, er
 }
 
 // Mentioned 不含机器人自己，Args 里的这些 @ 写成 <@openid>。
+// QuotedImages 是被引用的消息里的图片。
 type Call struct {
-	Workspace Workspace
-	Actor     Actor
-	Args      string
-	ReplyTo   string
-	ReplyAt   time.Time
-	Images    []ImageAttachment
-	Mentioned []string
+	Workspace    Workspace
+	Actor        Actor
+	Args         string
+	ReplyTo      string
+	ReplyAt      time.Time
+	Images       []ImageAttachment
+	QuotedImages []ImageAttachment
+	Mentioned    []string
 }
 
 func ShortID(openid string) string {
@@ -310,6 +312,8 @@ type Tool struct {
 // Authority 是 Speakers 和这一轮交给模型的群聊记录里说话的人都满足的最高使用权限，要工作区管理员才能做的事按它判断，例如删别人设的提醒。
 // 这一轮先前的调用读到过别人写的内容，或者有消息引用了别的消息时，Authority 只是 Everyone，因为那些内容可能冒充管理员的要求。
 // Args 已经按 Params 校验过，值为 null 的可选参数已经去掉。
+// Image 读对话里的一张图片，id 是模型看到的图片编号，或者 LatestImage。
+// 读不到时 problem 是写给模型看的原因，工具可以原样放进结果，err 只表示系统出了问题。
 type ToolCall struct {
 	Workspace Workspace
 	Actor     Actor
@@ -319,7 +323,11 @@ type ToolCall struct {
 	ReplyTo   string
 	ReplyAt   time.Time
 	Mentioned []string
+	Image     func(ctx context.Context, id string) (image Image, problem string, err error)
 }
+
+// LatestImage 表示用户最近发来的图片。
+const LatestImage = "latest"
 
 // RequesterParam 是替这一批里某个人做事的工具共用的参数，工具要用 ToolCall.Requester 找出这个人，说明里写的规则才成立。
 var RequesterParam = Param{

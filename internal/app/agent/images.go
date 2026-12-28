@@ -25,9 +25,9 @@ const (
 )
 
 const (
-	latestImage      = "latest"
-	noSuchImageText  = "没有这张图片。编号要照抄，没有编号的图片用不了。用户最近发来的那张也可以写 " + latestImage + "。"
-	expiredImageText = "这张图片已经过期删掉了，用不了。"
+	noSuchImageText   = "没有这张图片。编号要照抄，没有编号的图片用不了。用户最近发来的那张也可以写 " + plugin.LatestImage + "。"
+	expiredImageText  = "这张图片已经过期删掉了，用不了。"
+	imageTooLargeText = "这张图片太大，用不了。"
 )
 
 // 每条消息的图片上限先给它自己的图片和它引用的图片，所以从群聊记录挪进来的图片最后处理。
@@ -214,11 +214,23 @@ func (l *loop) readImages(ctx context.Context, ids []string, maxCount, maxBytes 
 	return images, "", nil
 }
 
+func (l *loop) imageForPlugin(ctx context.Context, id string) (plugin.Image, string, error) {
+	images, problem, err := l.readImages(ctx, []string{id}, 1, port.MaxSourceBytes, imageTooLargeText)
+	if err != nil || problem != "" {
+		return plugin.Image{}, problem, err
+	}
+	image := plugin.Image{ContentType: "image/jpeg", Data: images[0]}
+	if imageExt(image.Data) == ".png" {
+		image.ContentType = "image/png"
+	}
+	return image, "", nil
+}
+
 func (l *loop) imageKey(id string) (string, bool) {
 	l.segment.mu.Lock()
 	defer l.segment.mu.Unlock()
 	id = strings.TrimSpace(id)
-	if id == latestImage {
+	if id == plugin.LatestImage {
 		return rules.LatestUserImage(l.entries, l.speakers)
 	}
 	return rules.FindImage(l.entries, id)

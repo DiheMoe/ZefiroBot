@@ -240,11 +240,11 @@ func TestAPluginReplyThatOnlyMentionsMembersStillGoesOutInAGroup(t *testing.T) {
 	}
 }
 
-func TestPluginsGetTheTextWithoutQQFaceTags(t *testing.T) {
+func TestPluginsGetTheTextWithoutQQFaceTagsAndTheQuotedImages(t *testing.T) {
 	const sticker = `<faceType=6,faceId="0",ext="eyJ0ZXh0IjoiIn0=">`
 	const smile = `<faceType=1,faceId="14",ext="eyJ0ZXh0Ijoi5b6u56yRIn0=">`
 	var recognized, args, matched []string
-	images := 0
+	var images []int
 	p := answerPlugin(func(_ context.Context, call plugin.Call) (plugin.Reply, bool, error) {
 		matched = append(matched, call.Args)
 		return plugin.Reply{}, false, nil
@@ -256,7 +256,7 @@ func TestPluginsGetTheTextWithoutQQFaceTags(t *testing.T) {
 			return true, nil
 		}),
 		Run: func(_ context.Context, call plugin.Call) (plugin.Reply, error) {
-			args, images = append(args, call.Args), len(call.Images)
+			args, images = append(args, call.Args), []int{len(call.Images), len(call.QuotedImages)}
 			return plugin.Reply{Text: "记住了"}, nil
 		},
 	}}
@@ -264,17 +264,21 @@ func TestPluginsGetTheTextWithoutQQFaceTags(t *testing.T) {
 
 	h.PushAndWait(&event.GroupMessage{
 		Message: event.Message{
-			MsgID:       fmt.Sprintf("test-msg-%d", messageID.Add(1)),
-			Author:      event.Author{ID: "a", MemberOpenID: "a", MemberRole: event.RoleAdmin},
-			Content:     "有人问唉你答" + sticker,
-			Attachments: []event.Attachment{{ContentType: "image/png", URL: "https://multimedia.nt.qq.com.cn/a.png"}},
+			MsgID:        fmt.Sprintf("test-msg-%d", messageID.Add(1)),
+			Author:       event.Author{ID: "a", MemberOpenID: "a", MemberRole: event.RoleAdmin},
+			Content:      "有人问唉你答" + sticker,
+			Attachments:  []event.Attachment{{ContentType: "image/png", URL: "https://multimedia.nt.qq.com.cn/a.png"}},
+			MessageScene: event.MessageScene{Ext: []string{"ref_msg_idx=REF"}},
+			Elements: []event.MsgElement{{MsgIdx: "REF", Attachments: []event.Attachment{
+				{ContentType: "image/png", URL: "https://multimedia.nt.qq.com.cn/b.png"}, {ContentType: "image/png", URL: "https://multimedia.nt.qq.com.cn/c.png"},
+			}}},
 		},
 		GroupOpenID: "g",
 	})
 	groupMessage(h, "g", "u", event.RoleMember, "唉"+smile)
 
-	if !slices.Equal(args, []string{"唉你答"}) || images != 1 {
-		t.Fatalf("the command got %q with %d images, want the text without the face tag and the image", args, images)
+	if !slices.Equal(args, []string{"唉你答"}) || !slices.Equal(images, []int{1, 2}) {
+		t.Fatalf("the command got %q with %d own and quoted images, want the text without the face tag, 1 and 2", args, images)
 	}
 	if !slices.Equal(recognized, args) {
 		t.Fatalf("the command recognized %q and ran with %q, want the same text", recognized, args)

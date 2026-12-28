@@ -10,6 +10,7 @@ import (
 
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/qqmessage"
 	"github.com/DiheMoe/ZefiroBot/internal/app/port"
+	"github.com/DiheMoe/ZefiroBot/internal/lib/markdown"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 )
 
@@ -100,7 +101,7 @@ func (m *PluginMessages) message(pluginID string, out plugin.Outgoing) (msg, pla
 	if len(rows) == 0 {
 		return plain, nil, nil
 	}
-	return qqmessage.TextMessage(out.Workspace.Kind, out.Mentions, qqmessage.Literal(out.Text), true).WithKeyboard(&message.Keyboard{Rows: rows}), plain, nil
+	return qqmessage.TextMessage(out.Workspace.Kind, out.Mentions, markdown.Literal(out.Text), true).WithKeyboard(&message.Keyboard{Rows: rows}), plain, nil
 }
 
 var _ port.PluginMessages = (*PluginMessages)(nil)

@@ -52,7 +52,7 @@ func (l *loop) uploadFileTool() plugin.Tool {
 		Params: []plugin.Param{
 			{Name: "name", Description: "带扩展名的文件名，例如 报告.md。", Type: plugin.ParamString, Required: true},
 			{Name: "content", Description: "你写的文字内容，例如 Markdown、CSV、代码和网页。", Type: plugin.ParamString},
-			{Name: "image", Description: "要上传的图片的编号，或者写 " + latestImage + "，表示用户最近发来的图片。", Type: plugin.ParamString},
+			{Name: "image", Description: "要上传的图片的编号，或者写 " + plugin.LatestImage + "，表示用户最近发来的图片。", Type: plugin.ParamString},
 			{Name: "url", Description: fmt.Sprintf("要转存的文件的下载链接，最大 %d MB，只能照抄用户的消息正文、搜索结果和读过的网页里出现过的。", maxUploadBytes>>20), Type: plugin.ParamString},
 			{Name: "website", Description: "要源代码的网页的链接，或者写 " + latestWebsite + "，表示这个聊天里最近做好的那个。只有网页任务做的网页有，得到的是 zip。", Type: plugin.ParamString},
 		},

@@ -244,6 +244,13 @@ func (w measuredWebsites) ReplaceWebsite(ctx context.Context, key, id string, fi
 	return err
 }
 
+func (w measuredWebsites) DeleteWebsite(ctx context.Context, key, id string) error {
+	started := time.Now()
+	err := w.next.DeleteWebsite(ctx, key, id)
+	w.done(started, resultOf(ctx, err))
+	return err
+}
+
 type measuredScripts struct {
 	port.ScriptRunner
 	observer

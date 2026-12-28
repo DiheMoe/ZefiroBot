@@ -48,6 +48,7 @@ const (
 	ListMembersTool        = "list_members"
 	UploadFileTool         = "upload_file"
 	DeployWebsiteTool      = "deploy_website"
+	DeleteWebsiteTool      = "delete_website"
 )
 
 const (
@@ -110,6 +111,7 @@ var builtinTools = map[string]builtinTool{
 	ListMembersTool:        {reads: UntrustedOthers, group: messageGroup},
 	UploadFileTool:         {group: fileGroup},
 	DeployWebsiteTool:      {group: websiteGroup},
+	DeleteWebsiteTool:      {group: websiteGroup},
 }
 
 // 不是内置的工具都当成 UntrustedOthers，因为插件的结果可能带着别的群成员写的文字，例如提醒的内容。

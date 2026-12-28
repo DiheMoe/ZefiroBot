@@ -173,6 +173,16 @@ func unzip(f *zip.File, limit int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(content, limit+1))
 }
 
+// Website 返回的网页可能已经失效，工作区 workspace 里没有网页任务发布过它时返回 port.ErrNotFound。
+func (s *Service) Website(ctx context.Context, workspace plugin.Workspace, url string) (port.Website, error) {
+	id, err := s.d.Tasks.WebsiteTask(ctx, workspace, url)
+	if err != nil {
+		return port.Website{}, err
+	}
+	t, err := s.d.Tasks.Task(ctx, id)
+	return port.Website{ID: t.WebsiteID, URL: t.WebsiteURL}, err
+}
+
 // WebsiteSource 返回的是 zip，url 为空时取工作区 workspace 里最近发布的网页。
 func (s *Service) WebsiteSource(ctx context.Context, workspace plugin.Workspace, url string) ([]byte, error) {
 	id, err := s.d.Tasks.WebsiteTask(ctx, workspace, url)

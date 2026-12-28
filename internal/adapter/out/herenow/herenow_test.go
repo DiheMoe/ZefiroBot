@@ -41,7 +41,7 @@ func newFakeHost(t *testing.T) *fakeHost {
 	t.Cleanup(storage.Close)
 	api := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h.calls = append(h.calls, r.Method+" "+r.URL.Path)
-		if strings.HasSuffix(r.URL.Path, "/finalize") {
+		if strings.HasSuffix(r.URL.Path, "/finalize") || r.Method == http.MethodDelete {
 			_, _ = io.WriteString(w, `{"success":true}`)
 			return
 		}
@@ -84,10 +84,14 @@ func TestPublishingUploadsTheFileWithoutTheKeyThenGoesLive(t *testing.T) {
 	if err := h.client.ReplaceWebsite(t.Context(), key, site.ID, []port.WebsiteFile{page}, nil, 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
+	if err := h.client.DeleteWebsite(t.Context(), key, site.ID); err != nil {
+		t.Fatal(err)
+	}
 	want := []string{
 		"POST /api/v1/publish", "POST /api/v1/publish/calm-sea/finalize",
 		"PUT /api/v1/publish/calm-sea", "keep the other files", "POST /api/v1/publish/calm-sea/finalize",
 		"PUT /api/v1/publish/calm-sea", "POST /api/v1/publish/calm-sea/finalize",
+		"DELETE /api/v1/publish/calm-sea",
 	}
 	if !slices.Equal(h.calls, want) {
 		t.Fatalf("calls = %q, want %q", h.calls, want)

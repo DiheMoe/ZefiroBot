@@ -132,6 +132,14 @@ func (c *Client) Put(ctx context.Context, base, path string, header http.Header,
 	return decode(resp, out, limit)
 }
 
+func (c *Client) Delete(ctx context.Context, base, path string, header http.Header, out any, limit int) error {
+	resp, err := c.send(ctx, http.MethodDelete, base, path, header, nil)
+	if err != nil {
+		return err
+	}
+	return decode(resp, out, limit)
+}
+
 const maxGetBody = 64 << 20
 
 var ErrResponseTooLarge = errors.New("响应太大")

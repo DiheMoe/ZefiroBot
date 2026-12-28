@@ -34,6 +34,8 @@ type WebsiteHost interface {
 	PutWebsiteFile(ctx context.Context, key, id string, file WebsiteFile, lifetime time.Duration) error
 	// ReplaceWebsite 把网页的文件全部换成 files，已经存下的共享数据不变，别的和 PutWebsiteFile 相同。
 	ReplaceWebsite(ctx context.Context, key, id string, files []WebsiteFile, shared SharedData, lifetime time.Duration) error
+	// DeleteWebsite 让网页立即失效，不能恢复，网页已经不在时返回 ErrNotFound。
+	DeleteWebsite(ctx context.Context, key, id string) error
 }
 
 type Websites interface {

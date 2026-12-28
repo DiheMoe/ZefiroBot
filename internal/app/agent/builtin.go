@@ -34,7 +34,7 @@ func (s *Service) builtinTools(l *loop) []plugin.Tool {
 		tools = append(tools, l.uploadFileTool())
 	}
 	if l.hasKey(rules.DeployWebsiteTool) {
-		tools = append(tools, l.deployWebsiteTool())
+		tools = append(tools, l.deployWebsiteTool(), l.deleteWebsiteTool())
 	}
 	if s.d.Tasks != nil {
 		tools = append(tools, l.taskTools()...)

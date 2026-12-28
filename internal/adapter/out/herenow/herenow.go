@@ -123,6 +123,14 @@ func (c *Client) ReplaceWebsite(ctx context.Context, key, id string, files []por
 	return c.goLive(ctx, key, id, files, pending)
 }
 
+func (c *Client) DeleteWebsite(ctx context.Context, key, id string) error {
+	var done struct{}
+	if err := c.api.Delete(ctx, c.base, sitePath(id), headers(key), &done, maxBody); err != nil {
+		return fmt.Errorf("在 here.now 删除网页：%w", err)
+	}
+	return nil
+}
+
 func (c *Client) update(ctx context.Context, key, id string, files []port.WebsiteFile, lifetime time.Duration, keepOthers bool) (publishResponse, error) {
 	body, err := publishBody(files, lifetime, keepOthers)
 	if err != nil {

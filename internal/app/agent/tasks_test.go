@@ -99,6 +99,17 @@ func (s *taskStore) Task(_ context.Context, id int64) (taskrules.Task, error) {
 	return s.tasks[id-1], nil
 }
 
+func (s *taskStore) WebsiteTask(_ context.Context, workspace plugin.Workspace, url string) (int64, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, t := range s.tasks {
+		if t.Workspace == workspace && t.WebsiteURL == url {
+			return t.ID, nil
+		}
+	}
+	return 0, port.ErrNotFound
+}
+
 func (s *taskStore) SaveTask(_ context.Context, t taskrules.Task) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

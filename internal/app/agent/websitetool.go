@@ -27,10 +27,11 @@ const (
 	emptyWebsiteText   = "没有发布。content 不能为空。"
 	websitePathText    = "没有发布。path 只能用字母、数字、点、横线和下划线，文件夹用 / 分开，每一段都不能以点开头，例如 css/style.css。"
 	unknownWebsiteText = "没有发布。url 不是在这个群或者私聊里发布的网页，或者它已经失效、改不了了。要发布一个新的网页时不写 url。"
-	websiteKeyText     = "网页托管服务的 key 无效，现在发布不了。请告诉用户联系管理员。"
-	websiteLimitText   = "网页发布得太频繁，被托管服务限流了。请告诉用户过一个小时再试。"
-	websiteTimeoutText = "发布超时了，不确定有没有成功。可以再试一次。"
+	websiteKeyText     = "网页托管服务的 key 无效，现在用不了。请告诉用户联系管理员。"
+	websiteLimitText   = "被网页托管服务限流了。请告诉用户过一个小时再试。"
+	websiteTimeoutText = "超时了，不确定有没有成功。可以再试一次。"
 	websiteWaitText    = "没有发布。同一批里前面的文件还没有发布完，再调用一次。"
+	notDeletedText     = "没有下线。url 要照抄在这个群或者私聊里发布的网页的链接。它也可能已经失效，那就不用下线了。网页任务做的网页要超级用户来说才能下线。"
 	websiteLostText    = "这个网页以后改不了，要改时只能重新发布一个，链接会变。"
 )
 
@@ -95,6 +96,51 @@ func (l *loop) deployWebsite(ctx context.Context, call plugin.ToolCall) (plugin.
 		return plugin.ToolReply{Text: text + websiteLostText}, nil
 	}
 	return plugin.ToolReply{Text: text + "要修改它或者再加文件时，url 写这个链接。"}, nil
+}
+
+func (l *loop) deleteWebsiteTool() plugin.Tool {
+	return plugin.Tool{
+		Name:        rules.DeleteWebsiteTool,
+		Description: "下线一个发布过的网页，链接马上失效，里面存的数据也一起删掉，不能恢复。用户要求下线时才用。",
+		Params:      []plugin.Param{{Name: "url", Description: "网页的链接，照抄发布时得到的。", Type: plugin.ParamString, Required: true}},
+		Permission:  plugin.Everyone,
+		Run:         l.deleteWebsite,
+	}
+}
+
+func (l *loop) deleteWebsite(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
+	var args struct {
+		URL string `json:"url"`
+	}
+	if err := json.Unmarshal(call.Args, &args); err != nil {
+		return plugin.ToolReply{}, fmt.Errorf("解析 delete_website 的参数：%w", err)
+	}
+	link := trimWebsiteURL(args.URL)
+	if link == "" {
+		return toolError(notDeletedText), nil
+	}
+	key := l.toolKeys[rules.DeployWebsiteTool]
+	site, err := l.s.d.Websites.Website(ctx, l.workspace, key.Service, link)
+	// 网页任务只有超级用户能发起，所以它做的网页也只有超级用户能下线。
+	if errors.Is(err, port.ErrNotFound) && l.s.d.Tasks != nil && len(l.superUserMessages) > 0 {
+		site, err = l.s.d.Tasks.Website(ctx, l.workspace, link)
+	}
+	if err == nil {
+		err = l.s.d.WebsiteHosts[key.Service].DeleteWebsite(ctx, key.APIKey, site.ID)
+	}
+	if errors.Is(err, port.ErrNotFound) {
+		return toolError(notDeletedText), nil
+	}
+	if text := websiteErrorText(err); text != "" {
+		l.s.warn(ctx, l.workspace, "下线网页失败", err)
+		return toolError(text), nil
+	}
+	if err != nil {
+		return plugin.ToolReply{}, err
+	}
+	l.s.d.Logger.InfoContext(ctx, "智能对话下线了网页", "actor_openid", plugin.ShortID(call.Actor.ID),
+		"workspace_kind", string(l.workspace.Kind), "workspace_id", l.workspace.ID, "service", key.Service, "site_id", site.ID)
+	return plugin.ToolReply{Text: "已经下线了。"}, nil
 }
 
 var errWebsiteWait = errors.New("等别的文件发布完时超时")

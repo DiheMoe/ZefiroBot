@@ -6,6 +6,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"reflect"
 	"slices"
 	"testing"
 	"time"
@@ -21,13 +22,13 @@ type fakeHost struct {
 	calls []string
 }
 
-func (h *fakeHost) CreateWebsite(_ context.Context, _ string, _ []port.WebsiteFile, _ time.Duration) (port.Website, error) {
+func (h *fakeHost) CreateWebsite(_ context.Context, _ string, _ []port.WebsiteFile, _ port.SharedData, _ time.Duration) (port.Website, error) {
 	h.calls = append(h.calls, "create")
 	id := fmt.Sprintf("site-%d", len(h.calls))
 	return port.Website{ID: id, URL: "https://" + id + ".example/"}, nil
 }
 
-func (h *fakeHost) ReplaceWebsite(_ context.Context, _, id string, _ []port.WebsiteFile, _ time.Duration) error {
+func (h *fakeHost) ReplaceWebsite(_ context.Context, _, id string, _ []port.WebsiteFile, _ port.SharedData, _ time.Duration) error {
 	if h.gone {
 		return port.ErrNotFound
 	}
@@ -116,7 +117,7 @@ func TestAChangedWebsiteKeepsItsLinkUntilTheHostNoLongerHasIt(t *testing.T) {
 }
 
 func TestAWebsiteCannotCarryConfigurationForTheHostOrUnpackWithoutLimit(t *testing.T) {
-	files, failure := siteFiles(archive(t, nil, ".host/config.json", "index.html", "assets/.host/config.json", "../index.html", "assets/app.js"))
+	files, _, failure := siteFiles(archive(t, nil, ".host/config.json", "index.html", "assets/.host/config.json", "../index.html", "assets/app.js"))
 	if failure != "" || len(files) != 2 || files[0].Path != "index.html" || files[1].Path != "assets/app.js" {
 		t.Fatalf("siteFiles = %+v, %q, want only the page and its script", files, failure)
 	}
@@ -124,8 +125,20 @@ func TestAWebsiteCannotCarryConfigurationForTheHostOrUnpackWithoutLimit(t *testi
 		"an encoded path":         archive(t, nil, "index.html", "%2ehost/config.json"),
 		"too large once unpacked": archive(t, make([]byte, maxSiteBytes/2+1), "index.html", "a.bin"),
 	} {
-		if files, failure := siteFiles(data); failure == "" {
+		if files, _, failure := siteFiles(data); failure == "" {
 			t.Errorf("%s: siteFiles accepted %d files", name, len(files))
+		}
+	}
+}
+
+func TestTheSharedDataOfAWebsiteReachesTheHostWithoutTheScriptOfTheSandbox(t *testing.T) {
+	files, shared, failure := siteFiles(archive(t, []byte(`{"todos":{"text":"string","done":"boolean"}}`), "index.html", "shared-data.js", "shared-data.json"))
+	if want := (port.SharedData{"todos": {"text": "string", "done": "boolean"}}); failure != "" || len(files) != 1 || !reflect.DeepEqual(shared, want) {
+		t.Fatalf("siteFiles = %+v, %v, %q, want only the page and %v", files, shared, failure, want)
+	}
+	for _, bad := range []string{`[]`, `{"todos":{}}`, `{"todos":{"text":"object"}}`, `{"../todos":{"text":"string"}}`} {
+		if _, shared, failure := siteFiles(archive(t, []byte(bad), "index.html", "shared-data.json")); failure == "" {
+			t.Errorf("%s was accepted as %v", bad, shared)
 		}
 	}
 }

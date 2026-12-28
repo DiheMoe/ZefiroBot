@@ -112,7 +112,7 @@ func (l *loop) publishWebsite(ctx context.Context, link string, file port.Websit
 	key := l.toolKeys[rules.DeployWebsiteTool]
 	host := l.s.d.WebsiteHosts[key.Service]
 	if link == "" {
-		site, err := host.CreateWebsite(ctx, key.APIKey, []port.WebsiteFile{file}, rules.WebsiteLifetime)
+		site, err := host.CreateWebsite(ctx, key.APIKey, []port.WebsiteFile{file}, nil, rules.WebsiteLifetime)
 		site.URL = trimWebsiteURL(site.URL)
 		return site, err
 	}

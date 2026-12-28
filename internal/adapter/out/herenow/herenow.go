@@ -76,7 +76,11 @@ type publishResponse struct {
 	} `json:"upload"`
 }
 
-func (c *Client) CreateWebsite(ctx context.Context, key string, files []port.WebsiteFile, lifetime time.Duration) (port.Website, error) {
+func (c *Client) CreateWebsite(ctx context.Context, key string, files []port.WebsiteFile, shared port.SharedData, lifetime time.Duration) (port.Website, error) {
+	files, err := withSharedData(files, shared)
+	if err != nil {
+		return port.Website{}, err
+	}
 	body, err := publishBody(files, lifetime, false)
 	if err != nil {
 		return port.Website{}, err
@@ -107,7 +111,11 @@ func (c *Client) PutWebsiteFile(ctx context.Context, key, id string, file port.W
 	return c.goLive(ctx, key, id, files, pending)
 }
 
-func (c *Client) ReplaceWebsite(ctx context.Context, key, id string, files []port.WebsiteFile, lifetime time.Duration) error {
+func (c *Client) ReplaceWebsite(ctx context.Context, key, id string, files []port.WebsiteFile, shared port.SharedData, lifetime time.Duration) error {
+	files, err := withSharedData(files, shared)
+	if err != nil {
+		return err
+	}
 	pending, err := c.update(ctx, key, id, files, lifetime, false)
 	if err != nil {
 		return err

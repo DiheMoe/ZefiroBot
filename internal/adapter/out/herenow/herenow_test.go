@@ -70,7 +70,7 @@ func TestPublishingUploadsTheFileWithoutTheKeyThenGoesLive(t *testing.T) {
 
 	script := port.WebsiteFile{Path: "assets/app.css", Data: []byte("p{}")}
 
-	site, err := h.client.CreateWebsite(t.Context(), key, []port.WebsiteFile{page, script}, 7*24*time.Hour)
+	site, err := h.client.CreateWebsite(t.Context(), key, []port.WebsiteFile{page, script}, nil, 7*24*time.Hour)
 	if err != nil || site != (port.Website{ID: "calm-sea", URL: "https://calm-sea.example/"}) {
 		t.Fatalf("CreateWebsite = %+v, %v", site, err)
 	}
@@ -81,7 +81,7 @@ func TestPublishingUploadsTheFileWithoutTheKeyThenGoesLive(t *testing.T) {
 		t.Fatal(err)
 	}
 	h.kept = ""
-	if err := h.client.ReplaceWebsite(t.Context(), key, site.ID, []port.WebsiteFile{page}, 7*24*time.Hour); err != nil {
+	if err := h.client.ReplaceWebsite(t.Context(), key, site.ID, []port.WebsiteFile{page}, nil, 7*24*time.Hour); err != nil {
 		t.Fatal(err)
 	}
 	want := []string{
@@ -109,9 +109,24 @@ func TestAFailedUploadNeverShowsTheSignedAddress(t *testing.T) {
 	h := newFakeHost(t)
 	h.client.storage = &http.Client{}
 
-	_, err := h.client.CreateWebsite(t.Context(), key, []port.WebsiteFile{{Path: "index.html", Data: []byte("a")}}, 7*24*time.Hour)
+	_, err := h.client.CreateWebsite(t.Context(), key, []port.WebsiteFile{{Path: "index.html", Data: []byte("a")}}, nil, 7*24*time.Hour)
 
 	if err == nil || strings.Contains(err.Error(), "signature") {
 		t.Fatalf("error = %v, want an error without the signed address", err)
+	}
+}
+
+func TestSharedDataIsOpenToEveryVisitorAndComesWithItsScript(t *testing.T) {
+	h := newFakeHost(t)
+	page := port.WebsiteFile{Path: "index.html", Data: []byte("a")}
+	if _, err := h.client.CreateWebsite(t.Context(), key, []port.WebsiteFile{page}, port.SharedData{"todos": {"status": "string"}}, 7*24*time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	want := `application/json {"collections":{"todos":{"fields":{"f_status":{"type":"string"}},"access":{"read":"public","insert":"public","update":"public","delete":"public"},"publicMutation":"open","rateLimit":"120/minute/ip"}}}`
+	if got := h.stored["/.herenow/data.json"]; got != want {
+		t.Errorf("configuration = %s\nwant %s", got, want)
+	}
+	if !strings.Contains(h.stored["/shared-data.js"], "/.herenow/data/") {
+		t.Errorf("script = %q, want the one that reads and writes the data of here.now", h.stored["/shared-data.js"])
 	}
 }

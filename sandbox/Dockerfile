@@ -42,7 +42,7 @@ ENV GOPATH=/home/dev/go \
     DISABLE_ERROR_REPORTING=1 \
     ZEFIRO_NO_DOCKER=1
 
-COPY --chmod=0444 sandbox/rules.md /etc/zefiro/rules.md
+COPY --chmod=0444 sandbox/rules.md sandbox/shared-data.js /etc/zefiro/
 COPY --chmod=0555 sandbox/task.sh /etc/zefiro/task.sh
 
 USER dev

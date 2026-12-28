@@ -4,10 +4,12 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"path"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -22,7 +24,14 @@ const (
 	maxSiteFiles = 500
 	maxSiteBytes = 50 << 20
 	homePage     = "index.html"
+
+	sharedDataFile  = "shared-data.json"
+	maxCollections  = 10
+	maxSharedFields = 50
 )
+
+// sandbox/shared-data.js 用同样的规则检查，编码代理交付以前就能发现写错了。
+var sharedDataName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
 var ErrNoWebsite = refusal.New(refusal.NotFound, "这个聊天里没有网页任务发布过这个网页")
 
@@ -40,7 +49,7 @@ func (s *Service) PublishWebsite(ctx context.Context, id int64, site, source []b
 	case t.Kind != rules.Website || t.Status != rules.Running:
 		return "", rules.ErrNotRunning
 	}
-	files, failure := siteFiles(site)
+	files, shared, failure := siteFiles(site)
 	if failure != "" {
 		return failure, nil
 	}
@@ -61,7 +70,7 @@ func (s *Service) PublishWebsite(ctx context.Context, id int64, site, source []b
 			return "", err
 		}
 	}
-	published, err := publish(ctx, host, key.APIKey, port.Website{ID: t.WebsiteID, URL: t.WebsiteURL}, files)
+	published, err := publish(ctx, host, key.APIKey, port.Website{ID: t.WebsiteID, URL: t.WebsiteURL}, files, shared)
 	switch {
 	case errors.Is(err, port.ErrInvalidKey):
 		failure = "网页托管服务的 key 无效"
@@ -83,23 +92,23 @@ func (s *Service) PublishWebsite(ctx context.Context, id int64, site, source []b
 }
 
 // previous 已经失效，或者是在换掉的托管服务上发布的时，新建一个网页。
-func publish(ctx context.Context, host port.WebsiteHost, key string, previous port.Website, files []port.WebsiteFile) (port.Website, error) {
+func publish(ctx context.Context, host port.WebsiteHost, key string, previous port.Website, files []port.WebsiteFile, shared port.SharedData) (port.Website, error) {
 	if previous.ID != "" {
-		err := host.ReplaceWebsite(ctx, key, previous.ID, files, agentrules.WebsiteLifetime)
+		err := host.ReplaceWebsite(ctx, key, previous.ID, files, shared, agentrules.WebsiteLifetime)
 		if !errors.Is(err, port.ErrNotFound) {
 			return previous, err
 		}
 	}
-	site, err := host.CreateWebsite(ctx, key, files, agentrules.WebsiteLifetime)
+	site, err := host.CreateWebsite(ctx, key, files, shared, agentrules.WebsiteLifetime)
 	site.URL = strings.TrimRight(site.URL, "/")
 	return site, err
 }
 
 // 压缩包来自沙箱，声明的大小可能是伪造的，所以按实际解压出来的字节数限制。
-func siteFiles(archive []byte) (files []port.WebsiteFile, failure string) {
+func siteFiles(archive []byte) (files []port.WebsiteFile, shared port.SharedData, failure string) {
 	r, err := zip.NewReader(bytes.NewReader(archive), int64(len(archive)))
 	if err != nil {
-		return nil, "构建结果的压缩包已损坏"
+		return nil, nil, "构建结果的压缩包已损坏"
 	}
 	left := int64(maxSiteBytes)
 	for _, f := range r.File {
@@ -108,24 +117,50 @@ func siteFiles(archive []byte) (files []port.WebsiteFile, failure string) {
 			continue
 		}
 		if !f.Mode().IsRegular() || path.IsAbs(f.Name) || path.Clean(f.Name) != f.Name || strings.ContainsAny(f.Name, `\%`) {
-			return nil, fmt.Sprintf("不能发布文件 %q", f.Name)
+			return nil, nil, fmt.Sprintf("不能发布文件 %q", f.Name)
 		}
 		if len(files) == maxSiteFiles {
-			return nil, fmt.Sprintf("构建结果超过 %d 个文件", maxSiteFiles)
+			return nil, nil, fmt.Sprintf("构建结果超过 %d 个文件", maxSiteFiles)
 		}
 		data, err := unzip(f, left)
 		if err != nil {
-			return nil, "构建结果的压缩包已损坏"
+			return nil, nil, "构建结果的压缩包已损坏"
 		}
 		if left -= int64(len(data)); left < 0 {
-			return nil, fmt.Sprintf("构建结果超过 %d MB", maxSiteBytes>>20)
+			return nil, nil, fmt.Sprintf("构建结果超过 %d MB", maxSiteBytes>>20)
 		}
-		files = append(files, port.WebsiteFile{Path: f.Name, Data: data})
+		switch f.Name {
+		case port.SharedDataScript:
+			// 这是沙箱里的模拟版，真的由 WebsiteHost 提供。
+		case sharedDataFile:
+			if shared, failure = parseSharedData(data); failure != "" {
+				return nil, nil, failure
+			}
+		default:
+			files = append(files, port.WebsiteFile{Path: f.Name, Data: data})
+		}
 	}
 	if !slices.ContainsFunc(files, func(f port.WebsiteFile) bool { return f.Path == homePage }) {
-		return nil, "构建结果中没有 " + homePage
+		return nil, nil, "构建结果中没有 " + homePage
 	}
-	return files, ""
+	return files, shared, ""
+}
+
+func parseSharedData(data []byte) (shared port.SharedData, failure string) {
+	if err := json.Unmarshal(data, &shared); err != nil || len(shared) > maxCollections {
+		return nil, sharedDataFile + " 的格式不对"
+	}
+	for name, fields := range shared {
+		if !sharedDataName.MatchString(name) || len(fields) == 0 || len(fields) > maxSharedFields {
+			return nil, fmt.Sprintf("%s 里的集合 %q 不合规则", sharedDataFile, name)
+		}
+		for field, kind := range fields {
+			if !sharedDataName.MatchString(field) || !slices.Contains([]string{"string", "number", "boolean"}, kind) {
+				return nil, fmt.Sprintf("%s 里的字段 %q 不合规则", sharedDataFile, name+"."+field)
+			}
+		}
+	}
+	return shared, ""
 }
 
 // 内容超过 limit 时返回 limit+1 个字节。

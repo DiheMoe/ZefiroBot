@@ -223,9 +223,9 @@ type measuredWebsites struct {
 	observer
 }
 
-func (w measuredWebsites) CreateWebsite(ctx context.Context, key string, files []port.WebsiteFile, lifetime time.Duration) (port.Website, error) {
+func (w measuredWebsites) CreateWebsite(ctx context.Context, key string, files []port.WebsiteFile, shared port.SharedData, lifetime time.Duration) (port.Website, error) {
 	started := time.Now()
-	site, err := w.next.CreateWebsite(ctx, key, files, lifetime)
+	site, err := w.next.CreateWebsite(ctx, key, files, shared, lifetime)
 	w.done(started, resultOf(ctx, err))
 	return site, err
 }
@@ -237,9 +237,9 @@ func (w measuredWebsites) PutWebsiteFile(ctx context.Context, key, id string, fi
 	return err
 }
 
-func (w measuredWebsites) ReplaceWebsite(ctx context.Context, key, id string, files []port.WebsiteFile, lifetime time.Duration) error {
+func (w measuredWebsites) ReplaceWebsite(ctx context.Context, key, id string, files []port.WebsiteFile, shared port.SharedData, lifetime time.Duration) error {
 	started := time.Now()
-	err := w.next.ReplaceWebsite(ctx, key, id, files, lifetime)
+	err := w.next.ReplaceWebsite(ctx, key, id, files, shared, lifetime)
 	w.done(started, resultOf(ctx, err))
 	return err
 }

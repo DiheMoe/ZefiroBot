@@ -8,6 +8,7 @@
 cmd/*/Dockerfile
 sandbox/*
 !sandbox/rules.md
+!sandbox/shared-data.js
 !sandbox/task.sh
 **/sqlc.yaml
 **/queries

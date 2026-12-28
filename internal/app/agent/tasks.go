@@ -40,7 +40,7 @@ func (l *loop) taskTools() []plugin.Tool {
 			Name:        rules.StartTaskTool,
 			Description: "把改代码仓库、分析仓库代码或者做网页的工作交给沙箱里的编码代理。只在超级用户明确要求时调用，别人提出时告诉他要超级用户来说。只是写或者解释一段代码时直接回答。说不出用户最可能要的结果时先问他，说得出就直接发起，把你的理解写进任务原文。超级用户确认以后才开始。",
 			Params: []plugin.Param{
-				{Name: "kind", Description: "develop 改代码，analyze 只读代码、写报告，website 做网页，能用 React 之类的框架。编码代理只交付，由程序发布，原文里不要写部署和给链接。一个文件就写得完的网页用 deploy_website。", Type: plugin.ParamString, Enum: []string{string(taskrules.Develop), string(taskrules.Analyze), string(taskrules.Website)}, Required: true},
+				{Name: "kind", Description: "develop 改代码，analyze 只读代码、写报告，website 做网页，能用 React 之类的框架，也能存打开网页的人共用的数据，例如共享清单和投票。编码代理只交付，由程序发布，原文里不要写部署和给链接。不用共用数据、一个文件就写得完的网页用 deploy_website。", Type: plugin.ParamString, Enum: []string{string(taskrules.Develop), string(taskrules.Analyze), string(taskrules.Website)}, Required: true},
 				{Name: "text", Description: taskTextParam, Type: plugin.ParamString, Required: true},
 				{Name: "target", Description: "目标仓库，已登记的写名字，用 task_status 查看，别的写 https:// 开头的地址。做网页、不涉及仓库或者写了 based_on 时不写。", Type: plugin.ParamString},
 				{Name: "based_on", Description: "接着做的开发或者网页任务的任务号，它必须有结果分支。新任务从那个分支开始，沿用它的目标。改网页任务做的网页时要写，链接不变。", Type: plugin.ParamInteger},

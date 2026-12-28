@@ -87,7 +87,7 @@ func (l *loop) deployWebsite(ctx context.Context, call plugin.ToolCall) (plugin.
 	}
 	l.s.d.Logger.InfoContext(ctx, "智能对话发布了网页", "actor_openid", plugin.ShortID(call.Actor.ID),
 		"workspace_kind", string(l.workspace.Kind), "workspace_id", l.workspace.ID, "service", service, "site_id", site.ID, "path", file.Path, "bytes", len(file.Data))
-	text := fmt.Sprintf("发布好了，链接是 %s 。回答里链接要照抄，并告诉用户 %d 天后失效。回答要短，长的回答会画成图片，图片里的链接点不了。", site.URL, websiteDays)
+	text := fmt.Sprintf("发布好了，链接是 %s 。回答里先写超链接 [名字](链接)，再把完整的链接单独写一行，并告诉用户 %d 天后失效。回答要短，长的回答会画成图片，图片里的链接点不了。", site.URL, websiteDays)
 	// 网页这时已经公开，所以没有记下来也要把链接交给用户。
 	err = l.s.d.Websites.SaveWebsite(ctx, l.workspace, service, site, time.Now().Add(websiteLifetime))
 	if err != nil {

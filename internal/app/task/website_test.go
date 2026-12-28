@@ -116,12 +116,12 @@ func TestAChangedWebsiteKeepsItsLinkUntilTheHostNoLongerHasIt(t *testing.T) {
 }
 
 func TestAWebsiteCannotCarryConfigurationForTheHostOrUnpackWithoutLimit(t *testing.T) {
-	files, failure := siteFiles(archive(t, nil, ".herenow/proxy.json", "index.html", "assets/.herenow/proxy.json", "../index.html", "assets/app.js"))
+	files, failure := siteFiles(archive(t, nil, ".host/config.json", "index.html", "assets/.host/config.json", "../index.html", "assets/app.js"))
 	if failure != "" || len(files) != 2 || files[0].Path != "index.html" || files[1].Path != "assets/app.js" {
 		t.Fatalf("siteFiles = %+v, %q, want only the page and its script", files, failure)
 	}
 	for name, data := range map[string][]byte{
-		"an encoded path":         archive(t, nil, "index.html", "%2eherenow/proxy.json"),
+		"an encoded path":         archive(t, nil, "index.html", "%2ehost/config.json"),
 		"too large once unpacked": archive(t, make([]byte, maxSiteBytes/2+1), "index.html", "a.bin"),
 	} {
 		if files, failure := siteFiles(data); failure == "" {

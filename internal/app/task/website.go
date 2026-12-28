@@ -103,7 +103,7 @@ func siteFiles(archive []byte) (files []port.WebsiteFile, failure string) {
 	}
 	left := int64(maxSiteBytes)
 	for _, f := range r.File {
-		// 托管服务把 .herenow/ 下的文件当成配置，它们能把账号里存的密钥转发出去，所以以点开头的都不发布。
+		// 托管服务会把一些以点开头的文件当成配置，它们能把账号里存的密钥转发出去。
 		if f.Mode().IsDir() || strings.HasPrefix(f.Name, ".") || strings.Contains(f.Name, "/.") {
 			continue
 		}

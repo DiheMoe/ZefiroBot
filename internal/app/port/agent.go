@@ -106,9 +106,18 @@ type Conversation interface {
 	FinishTurn(ctx context.Context, workspace plugin.Workspace, token string, seq int64) error
 	// WaitingWorkspaces 列出队列里有输入或者有还没收尾的一轮、而且租约没有人持有或者已经过期的工作区。
 	WaitingWorkspaces(ctx context.Context) ([]plugin.Workspace, error)
-	// terms 是从 query 里取出来搜的词，都是小写，用来在太长的正文里找到命中的位置。
-	// query 里没有能搜的字时返回 ErrNoSearchTerms，只有单个的中日韩字时返回 ErrChatQueryTooShort，因为这样搜会漏掉大部分。
-	SearchChat(ctx context.Context, workspace plugin.Workspace, query string, now time.Time, limit int) (texts []agent.SearchableText, terms []string, err error)
+	// terms 是从 q.Text 里取出来搜的词，都是小写，用来在太长的正文里找到命中的位置。
+	// q.Text 为空时返回最新的 limit 条，新的在前。
+	// q.Text 里没有能搜的字时返回 ErrNoSearchTerms，只有单个的中日韩字时返回 ErrChatQueryTooShort，因为这样搜会漏掉大部分。
+	SearchChat(ctx context.Context, workspace plugin.Workspace, q ChatQuery, now time.Time, limit int) (texts []agent.SearchableText, terms []string, err error)
+}
+
+// SpeakerID 为空时不限是谁说的，Since 和 Until 为 nil 时不限时间，结果包括 Since，不包括 Until。
+type ChatQuery struct {
+	Text      string
+	SpeakerID string
+	Since     *time.Time
+	Until     *time.Time
 }
 
 // More 表示 Entries 之前还有条目。

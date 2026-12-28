@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -64,12 +65,54 @@ func TestSearchFindsATwoCharacterWordInsideASentenceAndOnlyInItsOwnWorkspace(t *
 	}
 
 	for _, query := range []string{"上海", "上海 火星"} {
-		got, _, err := store.SearchChat(ctx, group, query, now, 8)
+		got, _, err := store.SearchChat(ctx, group, port.ChatQuery{Text: query}, now, 8)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if len(got) != 1 || got[0].Text != "下周去上海出差" {
 			t.Fatalf("search for %q = %+v, want only this workspace's message", query, got)
+		}
+	}
+}
+
+func TestSearchByPersonAndTimeLeavesOutWhatOthersSaidAndOtherTimes(t *testing.T) {
+	ctx := context.Background()
+	store, _, _ := newAgentStores(t)
+	group := plugin.Workspace{Kind: plugin.Group, ID: "g"}
+	noon := time.Now().Truncate(time.Hour)
+	at := func(hours int) *time.Time { t := noon.Add(time.Duration(hours) * time.Hour); return &t }
+	token := lease(t, store, group)
+	entries := []agent.Entry{
+		{Seq: 1, At: noon, Start: &agent.Start{}},
+		asked(2, "a", "早上去上海", *at(-3)), asked(3, "b", "我也去上海", *at(-2)), asked(4, "a", "中午吃面", *at(-1)),
+		answered(5, "好的", agent.StopEnd, noon),
+	}
+	for i, e := range entries {
+		if err := store.Append(ctx, group, token, e, agent.Searchable(entries[:i+1])); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	for _, tt := range []struct {
+		name  string
+		query port.ChatQuery
+		want  []string
+	}{
+		{"everything, newest first", port.ChatQuery{}, []string{"好的", "中午吃面", "我也去上海", "早上去上海"}},
+		{"one person", port.ChatQuery{SpeakerID: "a"}, []string{"中午吃面", "早上去上海"}},
+		{"one person and a word", port.ChatQuery{Text: "上海", SpeakerID: "a"}, []string{"早上去上海"}},
+		{"from its start up to but not including its end", port.ChatQuery{Since: at(-2), Until: at(-1)}, []string{"我也去上海"}},
+	} {
+		found, _, err := store.SearchChat(ctx, group, tt.query, noon, 8)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := make([]string, len(found))
+		for i, f := range found {
+			got[i] = f.Text
+		}
+		if !slices.Equal(got, tt.want) {
+			t.Errorf("%s: %q, want %q", tt.name, got, tt.want)
 		}
 	}
 }
@@ -80,7 +123,7 @@ func TestALogSearchThatWouldMissMostMatchesIsRefusedInsteadOfLookingEmpty(t *tes
 	group := plugin.Workspace{Kind: plugin.Group, ID: "g"}
 
 	for query, want := range map[string]error{"沪": port.ErrChatQueryTooShort, "沪 京": port.ErrChatQueryTooShort, "？！": port.ErrNoSearchTerms} {
-		if _, _, err := store.SearchChat(ctx, group, query, time.Now(), 8); !errors.Is(err, want) {
+		if _, _, err := store.SearchChat(ctx, group, port.ChatQuery{Text: query}, time.Now(), 8); !errors.Is(err, want) {
 			t.Errorf("SearchChat(%q) = %v, want %v", query, err, want)
 		}
 	}

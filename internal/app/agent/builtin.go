@@ -13,7 +13,7 @@ import (
 
 // l 为 nil 时只能读工具的声明，不能调用 Run，New 检查声明时就是这样，这时没有填 key 的工具也在里面。
 func (s *Service) builtinTools(l *loop) []plugin.Tool {
-	tools := []plugin.Tool{clockTool(), s.pluginHelpTool(), s.chatSearchTool(), l.updateMemoryTool(), s.readSkillTool()}
+	tools := []plugin.Tool{clockTool(), s.pluginHelpTool(), l.chatSearchTool(), l.updateMemoryTool(), s.readSkillTool()}
 	tools = append(tools, l.mcpTools()...)
 	if l.hasKey(rules.WebSearchTool) {
 		tools = append(tools, l.webSearchTool())

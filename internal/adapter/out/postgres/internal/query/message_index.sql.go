@@ -14,17 +14,23 @@ const searchChat = `-- name: SearchChat :many
 SELECT seq, part, kind, openid, nickname, sent_at, text
 FROM platform.agent_message_index
 WHERE workspace_kind = $1 AND workspace_id = $2
-  AND tokens @@ to_tsquery('simple', $3)
-ORDER BY ts_rank_cd(tokens, to_tsquery('simple', $3), 1)::float8
-             * power(0.5, GREATEST(extract(epoch FROM ($4::timestamptz - sent_at))::float8, 0) / $5::float8) DESC,
-         seq DESC, part
-LIMIT $6
+  AND ($3::text = '' OR tokens @@ to_tsquery('simple', $3::text))
+  AND ($4::text = '' OR openid = $4::text)
+  AND ($5::timestamptz IS NULL OR sent_at >= $5::timestamptz)
+  AND ($6::timestamptz IS NULL OR sent_at < $6::timestamptz)
+ORDER BY ts_rank_cd(tokens, to_tsquery('simple', $3::text), 1)::float8
+             * power(0.5, GREATEST(extract(epoch FROM ($7::timestamptz - sent_at))::float8, 0) / $8::float8) DESC,
+         seq DESC, part DESC
+LIMIT $9
 `
 
 type SearchChatParams struct {
 	WorkspaceKind string
 	WorkspaceID   string
 	Query         string
+	OpenID        string
+	Since         *time.Time
+	Until         *time.Time
 	Now           time.Time
 	HalfLife      float64
 	Hits          int32
@@ -46,6 +52,9 @@ func (q *Queries) SearchChat(ctx context.Context, arg SearchChatParams) ([]Searc
 		arg.WorkspaceKind,
 		arg.WorkspaceID,
 		arg.Query,
+		arg.OpenID,
+		arg.Since,
+		arg.Until,
 		arg.Now,
 		arg.HalfLife,
 		arg.Hits,

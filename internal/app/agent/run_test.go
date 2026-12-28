@@ -236,7 +236,7 @@ func hasNUL(e rules.Entry) bool {
 	return false
 }
 
-func (*fakeStore) SearchChat(context.Context, plugin.Workspace, string, time.Time, int) ([]rules.SearchableText, []string, error) {
+func (*fakeStore) SearchChat(context.Context, plugin.Workspace, port.ChatQuery, time.Time, int) ([]rules.SearchableText, []string, error) {
 	return nil, nil, nil
 }
 

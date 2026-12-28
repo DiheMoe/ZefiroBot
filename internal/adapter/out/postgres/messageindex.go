@@ -13,19 +13,25 @@ import (
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 )
 
-func (c *Conversation) SearchChat(ctx context.Context, workspace plugin.Workspace, text string, now time.Time, limit int) ([]agent.SearchableText, []string, error) {
-	terms, err := searchTerms(text)
-	if err != nil {
-		return nil, nil, err
+func (c *Conversation) SearchChat(ctx context.Context, workspace plugin.Workspace, q port.ChatQuery, now time.Time, limit int) ([]agent.SearchableText, []string, error) {
+	var terms []string
+	if q.Text != "" {
+		var err error
+		if terms, err = searchTerms(q.Text); err != nil {
+			return nil, nil, err
+		}
+		if onlyLone(terms) {
+			return nil, nil, port.ErrChatQueryTooShort
+		}
 	}
-	if onlyLone(terms) {
-		return nil, nil, port.ErrChatQueryTooShort
-	}
-	for _, q := range tsqueries(terms) {
+	for _, tsquery := range tsqueries(terms) {
 		rows, err := c.q.SearchChat(ctx, query.SearchChatParams{
 			WorkspaceKind: string(workspace.Kind),
 			WorkspaceID:   workspace.ID,
-			Query:         q,
+			Query:         tsquery,
+			OpenID:        q.SpeakerID,
+			Since:         q.Since,
+			Until:         q.Until,
 			Now:           now,
 			HalfLife:      agent.SearchHalfLife.Seconds(),
 			Hits:          int32(limit),

@@ -21,8 +21,6 @@ import (
 const (
 	usageCommandHelp = "用法：\n用量\n用量 按天\n用量 按月\n用量 按群\n用量 按人\n按群和按人统计本月用量，加“今天”统计今天的用量，例如“用量 按人 今天”"
 	noUsageText      = "暂无用量"
-
-	incompleteUsageNote = "%d 次请求在服务商返回用量前中断或出错，仅统计已收到的用量，费用和已用预算可能低于实际。"
 )
 
 type usageView struct {
@@ -161,11 +159,6 @@ func overviewView(r llm.UsageReport) usageView {
 			fmt.Fprintf(&md, "\n| %s | %d | %s | %s | %.0f%% | %s |", literal(m.Model), m.Calls, tokens(u.Prompt()), tokens(u.Output), cacheHitPercent(u), spendText(m.Spend))
 			fmt.Fprintf(&text, "\n%s：%s，%d 次，输入 %d，缓存读取 %d，缓存写入 %d，输出 %d，缓存命中率 %.0f%%",
 				m.Model, spendText(m.Spend), m.Calls, u.Input, u.CacheRead, u.CacheWrite+u.CacheWrite1h, u.Output, cacheHitPercent(u))
-		}
-		if n := part.sum.Incomplete; n > 0 {
-			hint := fmt.Sprintf(incompleteUsageNote, n)
-			md.WriteString("\n\n" + hint)
-			text.WriteString("\n" + hint)
 		}
 	}
 	return usageView{doc: receipt("用量", "今天和本月", r.At, md.String()), text: text.String()}

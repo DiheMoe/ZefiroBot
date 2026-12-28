@@ -4,7 +4,7 @@ import { getProviders, getUsage, useResource } from '@/core/api'
 import { emptyRates, PriceDialog } from '@/features/models'
 import { formatCount } from '@/shared/count'
 import { tokensText } from '@/shared/tokens'
-import { Button, Card, Cell, DataTable, EmptyState, ErrorAlert, ListSkeleton, Note, SegmentedControl, Stat, StatGroup } from '@/shared/ui'
+import { Button, Card, Cell, DataTable, EmptyState, ErrorAlert, ListSkeleton, SegmentedControl, Stat, StatGroup } from '@/shared/ui'
 import { allUnpriced, cacheHitText, hiddenOnPhone, promptTokens, spendText, sumTokens, updatedText } from './format'
 import { PhoneDetails } from './phone-details'
 
@@ -36,9 +36,6 @@ export function UsageOverviewPanel() {
       <ErrorAlert error={usage.error} />
       <SegmentedControl label="统计范围" options={[{ value: 'today', label: periodLabels.today }, { value: 'month', label: periodLabels.month }]} value={period} onChange={setPeriod} />
       <SummaryStats summary={summary} />
-      {summary && summary.incomplete > 0 && (
-        <Note tone="amber">{`${formatCount(summary.incomplete)} 次请求在服务商返回用量前中断或出错，仅统计已收到的用量，费用和已用预算可能低于实际。`}</Note>
-      )}
       <Card title="模型用量" footer={usage.data && updatedText(usage.data.at)} flush>
         {usage.loading && <ListSkeleton rows={3} bare />}
         {summary?.models.length === 0 && <EmptyState bare title={`${periodLabels[period]}暂无用量`} />}
@@ -54,7 +51,9 @@ function SummaryStats({ summary }: { summary?: UsageSummary }) {
   return (
     <StatGroup>
       <Stat label="费用" value={spend && spendText(spend)} />
-      <Stat label="请求数" value={spend?.requests} />
+      <Stat label="请求数" value={spend?.requests}>
+        {summary !== undefined && summary.incomplete > 0 && <p className="text-13 text-gray-900">{`${formatCount(summary.incomplete)} 次中断，费用可能偏低。`}</p>}
+      </Stat>
       <Stat label="未定价请求数" value={spend?.unpriced}>
         {spend !== undefined && spend.unpriced > 0 && <p className="text-13 text-gray-900">不计入费用，设置价格后补算。</p>}
       </Stat>

@@ -126,6 +126,9 @@ func (h *handler) task(w http.ResponseWriter, r *http.Request, su *task.SuperUse
 		HasPatch:       result.PatchPath != "",
 		Report:         result.Report,
 	}
+	if t.HasLinks() && t.Status.Terminal() {
+		out.LinksExpireAt = new(t.LinksExpireAt())
+	}
 	for i, f := range t.Files {
 		out.Files[i] = api.TaskFile{Name: f.Name, URL: f.URL}
 	}

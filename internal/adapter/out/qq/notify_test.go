@@ -135,3 +135,22 @@ func TestAnAnswerIsNotRepliedToAMessageThatIsAboutToStopTakingReplies(t *testing
 		t.Fatalf("ReplyAnswer = %v with %d messages sent, want ErrReplyExpired and nothing sent", err, len(h.Sent()))
 	}
 }
+
+func TestATaskWithLinksIsAnnouncedInAFewLinesOfText(t *testing.T) {
+	h := zerinotest.New(t, nil)
+	r := &fakeRenderer{images: [][]byte{imageOne}}
+	n := &Notifier{pictures: newPictures(h, r)}
+	done, now := finishedTask(strings.Repeat("这是报告里的一句话。", 1000))
+	done.WebsiteURL, done.WebsitePublished = "https://site.example", true
+	done.Files = []taskrules.File{{Name: "a.zip", URL: "https://files.example/a.zip"}}
+	done.FinishedAt = time.Date(2026, 12, 29, 17, 21, 0, 0, time.UTC)
+
+	if err := n.NotifyFinished(t.Context(), plugin.PrivateWorkspace("u"), done, now); err != nil {
+		t.Fatal(err)
+	}
+
+	want := "任务 7 成功\n网页：https://site.example\na.zip：https://files.example/a.zip\n有效期至 1 月 6 日 01:21\n发送“查看任务结果 7”查看完整内容"
+	if sent := h.Sent(); len(sent) != 1 || sent[0].MsgType != 0 || sent[0].Text != want {
+		t.Fatalf("sent %+v, want one text %q", sent, want)
+	}
+}

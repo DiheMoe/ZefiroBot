@@ -18,6 +18,7 @@ export function TaskInfoCard({ ref, data, now }: { ref: Ref<HTMLElement>, data: 
         items={[
           data.website_url !== '' && { label: '网页', value: <ExternalLink href={data.website_url}>{data.website_url}</ExternalLink> },
           data.files.length > 0 && { label: '文件', value: <Files files={data.files} /> },
+          data.links_expire_at !== undefined && { label: '链接有效期至', value: formatDateTime(data.links_expire_at) },
           { label: '仓库', value: targetLabel(task.target) },
           data.based_on !== 0 && { label: '接续任务', value: <TextLink to={taskPath(data.based_on)}>{`#${data.based_on}`}</TextLink> },
           data.based_on === 0 && task.target !== '' && { label: '基准分支', value: baseLabel(task.target) },

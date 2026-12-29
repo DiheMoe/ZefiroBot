@@ -13,6 +13,7 @@ import (
 	rules "github.com/DiheMoe/ZefiroBot/internal/domain/agent"
 	taskrules "github.com/DiheMoe/ZefiroBot/internal/domain/task"
 	"github.com/DiheMoe/ZefiroBot/internal/lib/refusal"
+	"github.com/DiheMoe/ZefiroBot/internal/lib/timezone"
 	"github.com/DiheMoe/ZefiroBot/internal/lib/truncate"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 )
@@ -26,6 +27,7 @@ const (
 	questionLines      = 4
 	questionRunes      = 300
 	overviewTasks      = 5
+	linkExpiryLayout   = "2006-01-02 15:04"
 )
 
 var taskTextParam = fmt.Sprintf(`交给编码代理的任务原文，最长 %d 字，原样显示在确认卡片上。编码代理看不到聊天，你也没读过仓库，所以只写它从仓库里查不到的东西。
@@ -442,6 +444,9 @@ func statusText(t taskrules.Task, messages []taskrules.Message, question taskrul
 	}
 	for _, f := range t.Files {
 		fmt.Fprintf(&b, "\n文件 %s：%s", f.Name, f.URL)
+	}
+	if t.HasLinks() && t.Status.Terminal() {
+		b.WriteString("\n链接有效期至 " + t.LinksExpireAt().In(timezone.Beijing).Format(linkExpiryLayout))
 	}
 	if r.Branch != "" {
 		b.WriteString("\n分支：" + r.Branch)

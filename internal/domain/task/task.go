@@ -296,6 +296,15 @@ func (t Task) PublishedURL() string {
 	return t.WebsiteURL
 }
 
+func (t Task) HasLinks() bool {
+	return t.PublishedURL() != "" || len(t.Files) > 0
+}
+
+// 网页和文件都在任务结束前不久发布。
+func (t Task) LinksExpireAt() time.Time {
+	return t.FinishedAt.AddDate(0, 0, min(agent.WebsiteDays, agent.DownloadRetentionDays))
+}
+
 // Runner 没收到响应时会重交，所以同名的文件换成新的链接。
 func (t Task) Delivered(f File) (Task, error) {
 	if t.Status != Running {

@@ -7,10 +7,10 @@ import (
 	"unicode/utf8"
 
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/qqmessage"
-	agentrules "github.com/DiheMoe/ZefiroBot/internal/domain/agent"
 	renderrules "github.com/DiheMoe/ZefiroBot/internal/domain/render"
 	taskrules "github.com/DiheMoe/ZefiroBot/internal/domain/task"
 	"github.com/DiheMoe/ZefiroBot/internal/lib/markdown"
+	"github.com/DiheMoe/ZefiroBot/internal/lib/timezone"
 	"github.com/DiheMoe/ZefiroBot/internal/lib/truncate"
 )
 
@@ -47,15 +47,23 @@ func usageText(t taskrules.Task, now time.Time) string {
 	return strings.Join(append(parts, fmt.Sprintf("共 %d 轮", t.Turns())), "，")
 }
 
-func outcomeLines(t taskrules.Task) []string {
-	r := t.Result
+func linkLines(t taskrules.Task) []string {
+	if !t.HasLinks() {
+		return nil
+	}
 	var lines []string
 	if url := t.PublishedURL(); url != "" {
-		lines = append(lines, fmt.Sprintf("网页（%d 天后失效）：%s", agentrules.WebsiteDays, url))
+		lines = append(lines, "网页："+url)
 	}
 	for _, f := range t.Files {
-		lines = append(lines, fmt.Sprintf("文件 %s（%d 天后失效）：%s", f.Name, agentrules.DownloadRetentionDays, f.URL))
+		lines = append(lines, f.Name+"："+f.URL)
 	}
+	return append(lines, "有效期至 "+t.LinksExpireAt().In(timezone.Beijing).Format("1 月 2 日 15:04"))
+}
+
+func outcomeLines(t taskrules.Task) []string {
+	r := t.Result
+	lines := linkLines(t)
 	if r.Branch != "" {
 		lines = append(lines, "分支："+r.Branch)
 	}
@@ -75,6 +83,16 @@ func outcomeLines(t taskrules.Task) []string {
 		lines = append(lines, "没有未提交的改动")
 	}
 	return lines
+}
+
+// 图片里的链接点不了，所以交付了网页或者文件的任务只发文字，别的内容留给命令去看。
+func linksText(t taskrules.Task) string {
+	lines := []string{fmt.Sprintf("任务 %d %s", t.ID, t.Status.Label())}
+	if reason := t.Result.FailureText(); reason != "" {
+		lines = append(lines, "原因："+reason)
+	}
+	lines = append(append(lines, linkLines(t)...), fmt.Sprintf(moreResultText, t.ID))
+	return truncate.RunesEllipsis(strings.Join(lines, "\n"), oneMessageLimit)
 }
 
 func finishedText(t taskrules.Task, now time.Time) string {

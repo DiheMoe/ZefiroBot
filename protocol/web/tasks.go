@@ -101,6 +101,7 @@ type TaskDetail struct {
 	Branch         string         `json:"branch"`
 	WebsiteURL     string         `json:"website_url"`
 	Files          []TaskFile     `json:"files"`
+	LinksExpireAt  *time.Time     `json:"links_expire_at,omitempty"`
 	Commits        []string       `json:"commits"`
 	DiffStat       *DiffStat      `json:"diff_stat,omitempty"`
 	HasPatch       bool           `json:"has_patch"`

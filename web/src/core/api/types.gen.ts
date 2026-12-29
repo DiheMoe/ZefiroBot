@@ -580,6 +580,7 @@ export interface TaskDetail {
   branch: string;
   website_url: string;
   files: TaskFile[];
+  links_expire_at?: string;
   commits: string[];
   diff_stat?: DiffStat;
   has_patch: boolean;

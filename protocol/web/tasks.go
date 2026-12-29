@@ -37,6 +37,12 @@ type Tasks struct {
 	More         bool          `json:"more"`
 }
 
+// CommitAuthor 是编码代理在沙箱里提交时的署名。
+type CommitAuthor struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
+}
+
 type TaskToolCall struct {
 	Tool   string `json:"tool"`
 	Detail string `json:"detail"`

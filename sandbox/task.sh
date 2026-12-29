@@ -23,8 +23,8 @@ done
 [ -z "${GOCACHE:-}" ] || date +%s >"${GOCACHE}/trim.txt"
 
 git config --global --add safe.directory '*'
-git config --global user.name 'Zefiro 沙箱'
-git config --global user.email 'sandbox@zefiro.invalid'
+git config --global user.name "${TASK_AUTHOR_NAME}"
+git config --global user.email "${TASK_AUTHOR_EMAIL}"
 
 default_branch() {
 	if git -C "$1" rev-parse --verify --quiet origin/master >/dev/null; then

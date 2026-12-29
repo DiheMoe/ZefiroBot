@@ -22,6 +22,7 @@ import (
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/in/runnerapi"
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/in/web"
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/out/anthropic"
+	"github.com/DiheMoe/ZefiroBot/internal/adapter/out/github"
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/out/google"
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/out/herenow"
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/out/imagefit"
@@ -76,6 +77,7 @@ const (
 	modelsDevURL = "https://models.dev/api.json"
 	tavilyURL    = "https://api.tavily.com"
 	hereNowURL   = "https://here.now"
+	gitHubURL    = "https://api.github.com"
 )
 
 // 按只有 2 GB 内存的服务器定的，每个副本算密码哈希最多占 76 MiB。
@@ -166,6 +168,9 @@ func runServe(base *slog.Logger) error {
 	websiteHosts := map[string]port.WebsiteHost{
 		agentrules.HereNowService: measuredWebsites{herenow.New(hereNowURL, cfg.userAgent), stats.service("website")},
 	}
+	codeHosts := map[string]port.CodeHost{
+		agentrules.GitHubService: measuredCodeHost{github.New(gitHubURL, cfg.userAgent), stats.service("code")},
+	}
 	taskSvc := task.New(task.Deps{
 		Tasks:        taskStore,
 		RunnerTasks:  taskStore,
@@ -174,6 +179,7 @@ func runServe(base *slog.Logger) error {
 		PublicFiles:  publicFiles,
 		ToolKeys:     toolKeys,
 		WebsiteHosts: websiteHosts,
+		CodeHosts:    codeHosts,
 		SuperUsers:   cfg.superUsers,
 		Logger:       base.With("component", "task"),
 	})
@@ -262,6 +268,7 @@ func runServe(base *slog.Logger) error {
 		PageFallback:      map[string]port.FallbackPageReader{agentrules.TavilyService: tavilySearch},
 		Downloads:         pages,
 		WebsiteHosts:      websiteHosts,
+		CodeHosts:         codeHosts,
 		Websites:          postgres.NewWebsites(pool),
 		Tasks:             agentTasks,
 		Scripts:           scripts,

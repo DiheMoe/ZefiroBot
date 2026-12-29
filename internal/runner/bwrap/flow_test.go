@@ -96,6 +96,10 @@ func (m *mainProgram) Finish(_ context.Context, _ int64, result api.ResultReques
 	return nil
 }
 
+func (m *mainProgram) Pushes(context.Context, string) ([]api.Push, error) { return nil, nil }
+
+func (m *mainProgram) Pushed(context.Context, int64, api.PushResult) error { return nil }
+
 func (m *mainProgram) said(text string) bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -141,6 +145,7 @@ func startRunner(t *testing.T, task api.Task, message *api.Message, before func(
 		before(data)
 	}
 
+	task.Author = api.Author{Name: "-小明 $HOME", Email: "me@example.com"}
 	f := &testRunner{t: t, data: data, stopped: make(chan error, 1)}
 	f.main = &mainProgram{task: &task, message: message, answers: map[int64]string{}, files: map[string]string{}, finished: make(chan api.ResultRequest, 1)}
 	ctx, stop := context.WithCancel(context.Background())
@@ -226,8 +231,8 @@ func TestATaskRunsInARealSandboxFromItsClaimToTheBranchInTheBareRepository(t *te
 		t.Fatalf("the other registered repository in the workspace is at %q, want its main branch", log)
 	}
 	bare := filepath.Join(f.data, "repos", "demo.git")
-	if log := git(t, "--git-dir", bare, "log", "--format=%s", "task/7"); log != "feat: 假的提交\nchore: 起点" {
-		t.Fatalf("history of task/7 in the bare repository = %q, want the commit of the task on top of the starting point", log)
+	if log := git(t, "--git-dir", bare, "log", "--format=%an %s", "task/7"); log != "-小明 $HOME feat: 假的提交\ntest chore: 起点" {
+		t.Fatalf("history of task/7 in the bare repository = %q, want the commit of the task by its author on top of the starting point", log)
 	}
 	if patch, err := os.ReadFile(filepath.Join(f.data, "tasks", "7", "uncommitted.patch")); err != nil || !strings.Contains(string(patch), "draft.txt") {
 		t.Fatalf("saved patch = %q, %v, want the uncommitted file in it", patch, err)

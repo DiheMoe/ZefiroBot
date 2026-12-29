@@ -87,7 +87,7 @@ func newMetrics() *metrics {
 		registry: prometheus.NewRegistry(),
 		serviceCalls: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "zefiro_service_calls_total",
-			Help: "对外部服务的调用，service 为 image（画图）、search（搜索和代读网页）、render（渲染）、script（脚本）、website（发布网页）或 qq（QQ 的接口）。" + resultHelp,
+			Help: "对外部服务的调用，service 为 image（画图）、search（搜索和代读网页）、render（渲染）、script（脚本）、website（发布网页）、code（代码托管服务的接口）或 qq（QQ 的接口）。" + resultHelp,
 		}, []string{"service", "result"}),
 		serviceDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name:    "zefiro_service_call_duration_seconds",
@@ -249,6 +249,18 @@ func (w measuredWebsites) DeleteWebsite(ctx context.Context, key, id string) err
 	err := w.next.DeleteWebsite(ctx, key, id)
 	w.done(started, resultOf(ctx, err))
 	return err
+}
+
+type measuredCodeHost struct {
+	port.CodeHost
+	observer
+}
+
+func (c measuredCodeHost) Call(ctx context.Context, key, method, path string, body []byte) ([]byte, error) {
+	started := time.Now()
+	out, err := c.CodeHost.Call(ctx, key, method, path, body)
+	c.done(started, resultOf(ctx, err))
+	return out, err
 }
 
 type measuredScripts struct {

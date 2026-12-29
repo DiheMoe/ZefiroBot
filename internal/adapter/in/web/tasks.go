@@ -26,6 +26,8 @@ func (h *handler) routeTasks(route func(string, endpoint)) {
 	route("POST tasks/{id}/cancel", h.signedIn(asSuperUser(h, h.Tasks.SuperUser, h.cancelTask)))
 	route("POST tasks/{id}/messages", h.signedIn(asSuperUser(h, h.taskSender, withBody(h.relay))))
 	route("POST tasks/{id}/questions/{question}/answer", h.signedIn(asSuperUser(h, h.taskSender, withBody(h.answerQuestion))))
+	route("GET commit-author", h.signedIn(asSuperUser(h, h.Tasks.SuperUser, h.commitAuthor)))
+	route("PUT commit-author", h.signedIn(asSuperUser(h, h.Tasks.SuperUser, withBody(h.setCommitAuthor))))
 }
 
 var taskStatuses = map[taskrules.Status]string{
@@ -218,4 +220,16 @@ func (h *handler) answerQuestion(w http.ResponseWriter, r *http.Request, su task
 		Workspace:  su.privateChat,
 	})
 	return done(w, err)
+}
+
+func (h *handler) commitAuthor(w http.ResponseWriter, r *http.Request, su *task.SuperUser) error {
+	author, err := su.CommitAuthor(r.Context())
+	if err != nil {
+		return err
+	}
+	return reply(w, http.StatusOK, api.CommitAuthor(author))
+}
+
+func (h *handler) setCommitAuthor(w http.ResponseWriter, r *http.Request, su *task.SuperUser, req api.CommitAuthor) error {
+	return done(w, su.SetCommitAuthor(r.Context(), taskrules.CommitAuthor(req)))
 }

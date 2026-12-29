@@ -29,6 +29,7 @@ type fakeStore struct {
 	questions  []rules.Question
 	superseded []int64
 	leases     map[int64]rules.Lease
+	pushes     []rules.Push
 }
 
 func (m *fakeStore) AddTask(_ context.Context, t rules.Task) (rules.Task, error) {
@@ -229,10 +230,48 @@ func (m *fakeStore) WaitingTaskQuestions(context.Context) ([]rules.Question, err
 	return nil, nil
 }
 
+func (m *fakeStore) CommitAuthor(context.Context) (rules.CommitAuthor, error) {
+	return rules.CommitAuthor{Name: "小明", Email: "me@example.com"}, nil
+}
+
 func (m *fakeStore) SeeRunner(_ context.Context, r rules.Runner) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.runners = append(slices.DeleteFunc(m.runners, func(old rules.Runner) bool { return old.ID == r.ID }), r)
+	return nil
+}
+
+func (m *fakeStore) AddPush(_ context.Context, p rules.Push) (rules.Push, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	p.ID = int64(len(m.pushes) + 1)
+	m.pushes = append(m.pushes, p)
+	return p, nil
+}
+
+func (m *fakeStore) Push(_ context.Context, id int64) (rules.Push, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.pushes[id-1], nil
+}
+
+func (m *fakeStore) WaitingPushes(_ context.Context, _ string, since time.Time) ([]port.WaitingPush, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var waiting []port.WaitingPush
+	for _, p := range m.pushes {
+		if p.FinishedAt.IsZero() && p.RequestedAt.After(since) {
+			waiting = append(waiting, port.WaitingPush{ID: p.ID, TaskID: p.TaskID, Repo: p.Repo, Branch: p.Branch, Target: m.tasks[p.TaskID-1].Target})
+		}
+	}
+	return waiting, nil
+}
+
+func (m *fakeStore) FinishPush(_ context.Context, p rules.Push) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	stored := &m.pushes[p.ID-1]
+	stored.Repo, stored.DefaultBranch, stored.Failure, stored.FinishedAt = p.Repo, p.DefaultBranch, p.Failure, p.FinishedAt
 	return nil
 }
 

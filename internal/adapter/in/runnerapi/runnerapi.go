@@ -86,6 +86,7 @@ func NewHandler(svc *task.Service, token string, logger *slog.Logger) http.Handl
 	h := &handler{svc: svc, token: sha256.Sum256([]byte(token)), logger: logger}
 	mux := http.NewServeMux()
 	mux.HandleFunc("PUT "+PathPrefix+"runners/{runner}", h.register)
+	mux.HandleFunc("GET "+PathPrefix+"runners/{runner}/pushes", h.pushes)
 	mux.HandleFunc("POST "+PathPrefix+"leases", h.lease)
 	mux.HandleFunc("PUT "+PathPrefix+"leases/{lease}", h.renew)
 	mux.HandleFunc("POST "+PathPrefix+"tasks/{task}/events", h.events)
@@ -94,6 +95,7 @@ func NewHandler(svc *task.Service, token string, logger *slog.Logger) http.Handl
 	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/website", h.website)
 	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/files", h.file)
 	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/result", h.result)
+	mux.HandleFunc("PUT "+PathPrefix+"pushes/{push}", h.pushed)
 	return h.authenticated(mux)
 }
 
@@ -142,14 +144,15 @@ func (h *handler) lease(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, errBadRequest)
 		return
 	}
-	t, previous, ok, err := h.svc.Claim(r.Context(), taskrules.Runner{ID: req.Runner, Version: req.Version, Repos: req.Repos}, req.ID)
+	claimed, ok, err := h.svc.Claim(r.Context(), taskrules.Runner{ID: req.Runner, Version: req.Version, Repos: req.Repos}, req.ID)
 	switch {
 	case err != nil:
 		h.fail(w, r, err)
 	case !ok:
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		task := &api.Task{ID: t.ID, Target: t.Target, Base: t.Base, Text: t.Text}
+		t, previous := claimed.Task, claimed.Previous
+		task := &api.Task{ID: t.ID, Target: t.Target, Base: t.Base, Text: t.Text, Author: api.Author(claimed.Author)}
 		if previous.ID != 0 {
 			task.Previous = &api.PreviousTask{ID: previous.ID, Text: previous.Text, Report: previous.Result.Report}
 		}
@@ -287,6 +290,27 @@ func (h *handler) result(w http.ResponseWriter, r *http.Request) {
 		Turns:     req.Turns,
 		Duration:  time.Duration(req.DurationMS) * time.Millisecond,
 	}))
+}
+
+func (h *handler) pushes(w http.ResponseWriter, r *http.Request) {
+	pushes, err := h.svc.WaitingPushes(r.Context(), r.PathValue("runner"))
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	out := api.Pushes{Pushes: make([]api.Push, len(pushes))}
+	for i, p := range pushes {
+		out.Pushes[i] = api.Push{ID: p.ID, TaskID: p.TaskID, Target: p.Target, Repo: p.Repo, Branch: p.Branch, Host: p.Login.Host, Username: p.Login.Username, Password: p.Login.Password}
+	}
+	respond(w, http.StatusOK, out)
+}
+
+func (h *handler) pushed(w http.ResponseWriter, r *http.Request) {
+	var req api.PushResult
+	if !decode(w, r, api.MaxBody, &req) {
+		return
+	}
+	h.done(w, r, h.svc.Pushed(r.Context(), number(r, "push"), req.Repo, req.DefaultBranch, req.Failure))
 }
 
 func failureOf(f api.Failure) (taskrules.Failure, error) {

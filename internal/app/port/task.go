@@ -50,6 +50,14 @@ type Tasks interface {
 
 	// 只返回最近出现的 20 个。
 	Runners(ctx context.Context) ([]task.Runner, error)
+
+	// AddPush 返回填好 ID 的 p。
+	AddPush(ctx context.Context, p task.Push) (task.Push, error)
+	Push(ctx context.Context, id int64) (task.Push, error)
+
+	// CommitAuthor 在没有填写时返回零值。
+	CommitAuthor(ctx context.Context) (task.CommitAuthor, error)
+	SetCommitAuthor(ctx context.Context, a task.CommitAuthor) error
 }
 
 type FinishedTask struct {
@@ -58,6 +66,15 @@ type FinishedTask struct {
 	ReportRunes int
 	WebsiteURL  string
 	Files       int
+}
+
+type WaitingPush struct {
+	ID     int64
+	TaskID int64
+	Target string
+	// Repo 为空时推送到 Target。
+	Repo   string
+	Branch string
 }
 
 type RunnerTasks interface {
@@ -75,6 +92,11 @@ type RunnerTasks interface {
 	// 续租约不改 Revision，所以交给 lapse 以后续过租约的任务也不存，否则会结束一个 Runner 还在跑的任务。
 	// 返回错误时也返回已经存下的任务。
 	FailLapsedTasks(ctx context.Context, lapse func(t task.Task, leaseExpires time.Time) (task.Task, bool)) ([]task.Task, error)
+
+	// WaitingPushes 返回由 Runner runnerID 做的任务在 since 以后要求的、还没有结果的推送。
+	WaitingPushes(ctx context.Context, runnerID string, since time.Time) ([]WaitingPush, error)
+	// FinishPush 只记下第一个结果。
+	FinishPush(ctx context.Context, p task.Push) error
 
 	UnansweredTaskMessages(ctx context.Context, taskID int64) ([]task.Message, error)
 	// AnswerTaskMessage 记下一条带话的第一个回答，返回这条带话和 true。

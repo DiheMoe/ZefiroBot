@@ -1,7 +1,7 @@
 import type { FormEvent } from 'react'
 import type { ToolKey } from '@/core/api'
 import { useId, useRef, useState } from 'react'
-import { deleteToolKey, getToolKeys, ServiceHereNow, ServiceTavily, setToolKey, ToolDeployWebsite, ToolWebSearch, useResource, useToastAction } from '@/core/api'
+import { deleteToolKey, getToolKeys, ServiceGitHub, ServiceHereNow, ServiceTavily, setToolKey, ToolCodeHost, ToolDeployWebsite, ToolWebSearch, useResource, useToastAction } from '@/core/api'
 import { Button, Card, CardError, ConfirmDialog, Dialog, ExternalLink, Field, FormInput, InlineError, List, ListItem, ListSkeleton, RowMenu, Select, Status, useFieldErrors } from '@/shared/ui'
 
 interface Service {
@@ -20,6 +20,7 @@ interface KeyedTool {
 const keyedTools: KeyedTool[] = [
   { tool: ToolWebSearch, label: '网页搜索', services: [{ value: ServiceTavily, label: 'Tavily', keyPage: 'https://app.tavily.com' }], clearWarning: '智能对话将无法搜索网页。' },
   { tool: ToolDeployWebsite, label: '发布网页', services: [{ value: ServiceHereNow, label: 'here.now', keyPage: 'https://here.now/dashboard' }], clearWarning: '智能对话将无法发布和修改网页。' },
+  { tool: ToolCodeHost, label: '代码托管', services: [{ value: ServiceGitHub, label: 'GitHub', keyPage: 'https://github.com/settings/tokens/new?description=ZefiroBot&scopes=public_repo' }], clearWarning: '智能对话将无法推送任务的提交，也无法看和改 PR、issue。' },
 ]
 
 export function ToolKeysCard() {

@@ -104,6 +104,8 @@ func (s *Service) runsOn(tool, service string) bool {
 		_, ok = s.d.Search[service]
 	case rules.DeployWebsiteTool:
 		_, ok = s.d.WebsiteHosts[service]
+	case rules.CodeHostWriteTool:
+		_, ok = s.d.CodeHosts[service]
 	}
 	return ok
 }

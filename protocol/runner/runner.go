@@ -116,7 +116,14 @@ type Task struct {
 	Target   string        `json:"target"`
 	Base     string        `json:"base"`
 	Text     string        `json:"text"`
+	Author   Author        `json:"author"`
 	Previous *PreviousTask `json:"previous,omitempty"`
+}
+
+// Author 是编码代理在沙箱里提交时的署名。
+type Author struct {
+	Name  string `json:"name"`
+	Email string `json:"email"`
 }
 
 type PreviousTask struct {
@@ -213,6 +220,32 @@ type WebsiteRequest struct {
 // 重发时同名的文件会换成新的链接。
 type DeliveryResponse struct {
 	Failure string `json:"failure"`
+}
+
+// GET runners/{编号}/pushes 给出这个 Runner 要推送的分支。
+// 每一个都是把它为 Target 维护的裸仓库里的 task/<TaskID> 推送到 Repo 的 Branch，Repo 为空时推送到 Target。
+// Username 和 Password 是往 Host 上的仓库推送时用的，只能留在内存里。
+type Pushes struct {
+	Pushes []Push `json:"pushes"`
+}
+
+type Push struct {
+	ID       int64  `json:"id"`
+	TaskID   int64  `json:"task_id"`
+	Target   string `json:"target"`
+	Repo     string `json:"repo"`
+	Branch   string `json:"branch"`
+	Host     string `json:"host"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// PUT pushes/{编号} 交推送的结果，没有交成时，这一个还会出现在 pushes 里。
+// Repo 是仓库的 https 地址，结尾没有 .git，Failure 不为空表示没有推送成功。
+type PushResult struct {
+	Repo          string `json:"repo"`
+	DefaultBranch string `json:"default_branch"`
+	Failure       string `json:"failure"`
 }
 
 // Branch 为空或者是 task/<号>，PatchPath 和 Failure 的 Path 相对 Runner 的数据目录，不符合时主程序返回 400。

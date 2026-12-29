@@ -72,6 +72,8 @@ type fakeAPI struct {
 	asks        []string
 	answers     []answer
 	results     []api.ResultRequest
+	pushes      []api.Push
+	pushed      []api.PushResult
 }
 
 func (a *fakeAPI) set(change func(*fakeAPI)) {
@@ -215,6 +217,21 @@ func (a *fakeAPI) Finish(ctx context.Context, taskID int64, result api.ResultReq
 		return err
 	}
 	a.results = append(a.results, result)
+	return nil
+}
+
+func (a *fakeAPI) Pushes(context.Context, string) ([]api.Push, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	pushes := a.pushes
+	a.pushes = nil
+	return pushes, nil
+}
+
+func (a *fakeAPI) Pushed(_ context.Context, _ int64, result api.PushResult) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.pushed = append(a.pushed, result)
 	return nil
 }
 
@@ -400,6 +417,15 @@ type fakeSandboxes struct {
 	journal   *journal
 	created   chan *fakeSandbox
 	leftovers []int64
+	origin    string
+	pushed    []PushSpec
+}
+
+func (s *fakeSandboxes) Origin(context.Context, string) (string, error) { return s.origin, nil }
+
+func (s *fakeSandboxes) Push(_ context.Context, spec PushSpec) (string, error) {
+	s.pushed = append(s.pushed, spec)
+	return "main", nil
 }
 
 func (s *fakeSandboxes) Check(context.Context) error { return nil }

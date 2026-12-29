@@ -414,8 +414,10 @@ export interface MemoryDigestSwitch {
 }
 export const ToolWebSearch = "web_search";
 export const ToolDeployWebsite = "deploy_website";
+export const ToolCodeHost = "code_host_write";
 export const ServiceTavily = "tavily";
 export const ServiceHereNow = "here.now";
+export const ServiceGitHub = "github";
 export interface ToolKey {
   tool: string;
   service: string;
@@ -523,6 +525,13 @@ export interface Tasks {
   waiting: TaskSummary[];
   tasks: TaskSummary[];
   more: boolean;
+}
+/**
+ * CommitAuthor 是编码代理在沙箱里提交时的署名。
+ */
+export interface CommitAuthor {
+  name: string;
+  email: string;
 }
 export interface TaskToolCall {
   tool: string;

@@ -81,7 +81,7 @@ func (s *Sandboxes) Check(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 	args := append(isolation(name), s.privateMounts(name)...)
-	if err := run(ctx, name, limits{memory: gitMemory, cpus: gitCPUs, processes: gitProcesses}, append(args, "--", "true"), s.env()); err != nil {
+	if _, err := run(ctx, name, limits{memory: gitMemory, cpus: gitCPUs, processes: gitProcesses}, append(args, "--", "true"), s.env()); err != nil {
 		return fmt.Errorf("沙箱启动不了，要用 deploy/runner/compose.yaml 里的安全设置运行 Runner：%w", err)
 	}
 	return nil
@@ -224,7 +224,13 @@ func (b *sandbox) Start() (runner.Stream, error) {
 		args = append(args, "--ro-bind", b.spec.Previous, "/previous")
 	}
 	args = append(args, "--remount-ro", "/", "--chdir", "/workspace", "--", "bash", "/etc/zefiro/task.sh")
-	env := b.s.env(append([]string{"TASK_ID=" + b.name, "TASK_BASE=" + b.spec.Base, "TASK_TARGET=" + b.spec.Remote}, b.spec.Env...)...)
+	env := b.s.env(append([]string{
+		"TASK_ID=" + b.name,
+		"TASK_BASE=" + b.spec.Base,
+		"TASK_TARGET=" + b.spec.Remote,
+		"TASK_AUTHOR_NAME=" + b.spec.Author.Name,
+		"TASK_AUTHOR_EMAIL=" + b.spec.Author.Email,
+	}, b.spec.Env...)...)
 	started, err := launch(b.group, append(args, b.spec.Command...), env, true)
 	if err != nil {
 		return nil, err
@@ -279,21 +285,21 @@ func (b *sandbox) StoreCommits(ctx context.Context, repo string) error {
 	args := append(isolation(group),
 		"--tmpfs", "/tmp", "--bind", repo, "/repo", "--ro-bind", b.bundle(), "/bundle", "--remount-ro", "/",
 		"--", "bash", "-c", storeScript, "store", "task/"+b.name)
-	if err := run(ctx, group, limits{memory: gitMemory, cpus: gitCPUs, processes: gitProcesses}, args, []string{"PATH=/usr/bin", "HOME=/tmp"}); err != nil {
+	if _, err := run(ctx, group, limits{memory: gitMemory, cpus: gitCPUs, processes: gitProcesses}, args, []string{"PATH=/usr/bin", "HOME=/tmp"}); err != nil {
 		return fmt.Errorf("把 bundle 取进裸仓库：%w", err)
 	}
 	return nil
 }
 
-func run(ctx context.Context, name string, l limits, args, env []string) error {
+func run(ctx context.Context, name string, l limits, args, env []string) (output string, err error) {
 	group, err := newCgroup(name, l)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { _ = group.remove() }()
 	p, err := launch(group, args, env, false)
 	if err != nil {
-		return err
+		return "", err
 	}
 	defer func() { _ = p.Close() }()
 	defer context.AfterFunc(ctx, func() { _ = group.kill() })()
@@ -316,11 +322,11 @@ func run(ctx context.Context, name string, l limits, args, env []string) error {
 	exit, err := p.wait(waiting)
 	switch {
 	case err != nil:
-		return fmt.Errorf("等沙箱退出：%w", err)
+		return "", fmt.Errorf("等沙箱退出：%w", err)
 	case ctx.Err() != nil:
-		return ctx.Err()
+		return "", ctx.Err()
 	case exit.Code != 0:
-		return fmt.Errorf("沙箱以 %d 退出：%s", exit.Code, strings.TrimSpace(string(said)))
+		return "", fmt.Errorf("沙箱以 %d 退出：%s", exit.Code, strings.TrimSpace(string(said)))
 	}
-	return nil
+	return string(said), nil
 }

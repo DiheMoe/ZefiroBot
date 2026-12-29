@@ -56,13 +56,9 @@ func (s *Service) PublishWebsite(ctx context.Context, id int64, site, source []b
 	if failure != "" {
 		return failure, nil
 	}
-	keys, err := s.d.ToolKeys.ToolKeys(ctx)
+	key, err := s.toolKey(ctx, agentrules.DeployWebsiteTool)
 	if err != nil {
 		return "", err
-	}
-	var key port.ToolKey
-	if i := slices.IndexFunc(keys, func(k port.ToolKey) bool { return k.Tool == agentrules.DeployWebsiteTool }); i >= 0 {
-		key = keys[i]
 	}
 	host := s.d.WebsiteHosts[key.Service]
 	if host == nil || key.APIKey == "" {

@@ -12,6 +12,7 @@ import (
 
 var builtinGroupNames = map[string]string{
 	rules.BuiltinGroup(rules.StartTaskTool):      "开发任务",
+	rules.BuiltinGroup(rules.PushBranchTool):     "推送任务的提交，看和改 PR、issue、评论、合并、CI",
 	rules.BuiltinGroup(rules.UploadFileTool):     "上传文件，给用户下载链接",
 	rules.BuiltinGroup(rules.DeployWebsiteTool):  "做网页和网页小游戏，下线发布过的网页",
 	rules.BuiltinGroup(rules.RenderMarkdownTool): "把 Markdown、HTML 或者代码做成图片，例如海报、卡片、小票和代码截图",

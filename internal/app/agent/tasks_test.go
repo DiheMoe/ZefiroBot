@@ -28,6 +28,10 @@ type taskStore struct {
 	questions []taskrules.Question
 }
 
+func (s *taskStore) CommitAuthor(context.Context) (taskrules.CommitAuthor, error) {
+	return taskrules.CommitAuthor{Name: "小明", Email: "me@example.com"}, nil
+}
+
 func (s *taskStore) RecentTasks(_ context.Context, before int64, limit int) ([]taskrules.Task, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()

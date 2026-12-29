@@ -46,20 +46,34 @@ func (s *Service) see(ctx context.Context, runner rules.Runner) (time.Time, erro
 	return now, s.d.RunnerTasks.SeeRunner(ctx, runner)
 }
 
+// Previous 是 Task 接着做的任务，没有时是零值。
+type Claimed struct {
+	Task     rules.Task
+	Previous rules.Task
+	Author   rules.CommitAuthor
+}
+
 // leaseID 由 Runner 生成。
 // Runner 没收到响应时用同一个 leaseID 再领，得到的还是上一次领到的任务。
-// previous 是 t 接着做的任务，没有时是零值。
-func (s *Service) Claim(ctx context.Context, runner rules.Runner, leaseID string) (t, previous rules.Task, ok bool, err error) {
+func (s *Service) Claim(ctx context.Context, runner rules.Runner, leaseID string) (claimed Claimed, ok bool, err error) {
 	now, err := s.see(ctx, runner)
 	if err != nil {
-		return rules.Task{}, rules.Task{}, false, err
+		return Claimed{}, false, err
+	}
+	// 升级以前排队的任务没有查过署名，填写以前留在队列里。
+	claimed.Author, err = s.d.Tasks.CommitAuthor(ctx)
+	if err != nil || claimed.Author == (rules.CommitAuthor{}) {
+		return Claimed{}, false, err
 	}
 	lease := rules.Lease{ID: leaseID, RunnerID: runner.ID, ExpiresAt: now.Add(rules.LeaseTTL)}
-	t, ok, err = s.d.RunnerTasks.ClaimTask(ctx, lease, func(t rules.Task) (rules.Task, bool) { return t.Claim(runner.Repos, now) })
-	if err == nil && ok && t.BasedOn != 0 {
-		previous, err = s.d.Tasks.Task(ctx, t.BasedOn)
+	claimed.Task, ok, err = s.d.RunnerTasks.ClaimTask(ctx, lease, func(t rules.Task) (rules.Task, bool) { return t.Claim(runner.Repos, now) })
+	if err != nil || !ok {
+		return Claimed{}, false, err
 	}
-	return t, previous, ok, err
+	if claimed.Task.BasedOn != 0 {
+		claimed.Previous, err = s.d.Tasks.Task(ctx, claimed.Task.BasedOn)
+	}
+	return claimed, true, err
 }
 
 // 租约有没有失效只看任务的状态，不看时间。

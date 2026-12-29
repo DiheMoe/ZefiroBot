@@ -78,6 +78,7 @@ type Deps struct {
 	PageFallback      map[string]port.FallbackPageReader
 	Downloads         port.FileDownloader
 	WebsiteHosts      map[string]port.WebsiteHost
+	CodeHosts         map[string]port.CodeHost
 	Websites          port.Websites
 	Tasks             *task.Service
 	Scripts           port.ScriptRunner

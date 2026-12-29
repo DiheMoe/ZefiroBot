@@ -30,6 +30,17 @@ type PlatformTaskMessage struct {
 	WebKey        *string
 }
 
+type PlatformTaskPush struct {
+	ID            int64
+	TaskID        int64
+	Branch        string
+	RequestedAt   time.Time
+	FinishedAt    *time.Time
+	Repo          string
+	DefaultBranch string
+	Failure       string
+}
+
 type PlatformTaskQuestion struct {
 	ID           int64
 	TaskID       int64

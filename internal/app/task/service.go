@@ -26,6 +26,7 @@ var (
 	ErrTargetMismatch = refusal.New(refusal.Invalid, "接续已有任务时，目标沿用该任务的目标")
 	ErrAlreadyRelayed = refusal.New(refusal.Conflict, "该消息已发送给此任务")
 	ErrEmptyRelay     = refusal.New(refusal.Invalid, "消息不能为空")
+	ErrNoCommitAuthor = refusal.New(refusal.Unavailable, "还没有沙箱提交署名，请先在网页的“机器人设置”页填写")
 )
 
 type Deps struct {
@@ -38,6 +39,7 @@ type Deps struct {
 	PublicFiles  port.PublicFiles
 	ToolKeys     port.ToolKeys
 	WebsiteHosts map[string]port.WebsiteHost
+	CodeHosts    map[string]port.CodeHost
 	SuperUsers   []string
 	Logger       *slog.Logger
 }
@@ -113,6 +115,13 @@ type Started struct {
 func (su *SuperUser) Start(ctx context.Context, req StartRequest) (Started, error) {
 	if err := rules.CheckText(req.Text); err != nil {
 		return Started{}, err
+	}
+	author, err := su.s.d.Tasks.CommitAuthor(ctx)
+	switch {
+	case err != nil:
+		return Started{}, err
+	case author == (rules.CommitAuthor{}):
+		return Started{}, ErrNoCommitAuthor
 	}
 	now := time.Now()
 	runners, err := su.s.d.Tasks.Runners(ctx)

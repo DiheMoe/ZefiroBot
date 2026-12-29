@@ -38,6 +38,12 @@ func (s *Service) builtinTools(l *loop) []plugin.Tool {
 	}
 	if s.d.Tasks != nil {
 		tools = append(tools, l.taskTools()...)
+		if l.hasKey(rules.CodeHostWriteTool) {
+			tools = append(tools, l.pushBranchTool())
+		}
+	}
+	if l.hasKey(rules.CodeHostWriteTool) {
+		tools = append(tools, l.codeHostTools()...)
 	}
 	return tools
 }

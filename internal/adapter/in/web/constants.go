@@ -23,6 +23,8 @@ var (
 	_ = [1]int{}[api.ModelLookupSeconds*time.Second-llm.LookupTimeout]
 	_ = map[bool]int{false: 0, api.ToolWebSearch == agentrules.WebSearchTool: 0}
 	_ = map[bool]int{false: 0, api.ToolDeployWebsite == agentrules.DeployWebsiteTool: 0}
+	_ = map[bool]int{false: 0, api.ToolCodeHost == agentrules.CodeHostWriteTool: 0}
 	_ = map[bool]int{false: 0, api.ServiceTavily == agentrules.TavilyService: 0}
 	_ = map[bool]int{false: 0, api.ServiceHereNow == agentrules.HereNowService: 0}
+	_ = map[bool]int{false: 0, api.ServiceGitHub == agentrules.GitHubService: 0}
 )

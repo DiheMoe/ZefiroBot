@@ -22,6 +22,9 @@ type MainProgram interface {
 	PublishWebsite(ctx context.Context, taskID int64, req api.WebsiteRequest) (failure string, err error)
 	DeliverFile(ctx context.Context, taskID int64, name string, data []byte) (failure string, err error)
 	Finish(ctx context.Context, taskID int64, result api.ResultRequest) error
+
+	Pushes(ctx context.Context, runnerID string) ([]api.Push, error)
+	Pushed(ctx context.Context, pushID int64, result api.PushResult) error
 }
 
 var (
@@ -124,6 +127,20 @@ type Sandboxes interface {
 	// 列不出有哪些沙箱时才返回错误。
 	RemoveLeftovers() ([]int64, error)
 	Create(spec SandboxSpec) (Sandbox, error)
+	// Origin 返回已登记仓库的 git 目录 gitDir 里 origin 的地址。
+	Origin(ctx context.Context, gitDir string) (string, error)
+	// Push 把裸仓库里的一个分支推送到远端，不强制覆盖，返回远端的默认分支。
+	// 处理这些提交的 git 也要隔离运行，只看得到这个裸仓库和这一次用的用户名、密码，返回的错误里没有密码。
+	Push(ctx context.Context, spec PushSpec) (defaultBranch string, err error)
+}
+
+type PushSpec struct {
+	Repo         string
+	Branch       string
+	Address      string
+	RemoteBranch string
+	Username     string
+	Password     string
 }
 
 // Repo 只读地交给沙箱，沙箱从它克隆。
@@ -138,6 +155,7 @@ type SandboxSpec struct {
 	Repo       string
 	Remote     string
 	Base       string
+	Author     api.Author
 	References map[string]string
 	Previous   string
 	WorkDir    string

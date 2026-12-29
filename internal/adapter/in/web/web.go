@@ -32,6 +32,7 @@ import (
 	"github.com/DiheMoe/ZefiroBot/internal/domain/mcp"
 	accessrules "github.com/DiheMoe/ZefiroBot/internal/domain/pluginaccess"
 	"github.com/DiheMoe/ZefiroBot/internal/domain/skill"
+	taskrules "github.com/DiheMoe/ZefiroBot/internal/domain/task"
 	"github.com/DiheMoe/ZefiroBot/internal/lib/refusal"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 	api "github.com/DiheMoe/ZefiroBot/protocol/web"
@@ -362,6 +363,8 @@ var errorFields = []struct {
 	{alertmailrules.ErrUsername, "username"},
 	{alertmail.ErrPasswordRequired, "password"},
 	{alertmailrules.ErrRecipients, "recipients"},
+	{taskrules.ErrAuthorName, "name"},
+	{taskrules.ErrAuthorEmail, "email"},
 }
 
 func fieldOf(err error) string {

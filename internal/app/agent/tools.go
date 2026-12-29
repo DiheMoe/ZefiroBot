@@ -236,6 +236,10 @@ func (l *loop) runTools(ctx context.Context, req port.LLMRequest, resp port.LLMR
 			results[i].Text = stillDrawingText
 			continue
 		}
+		if rules.BlockedAfterReading(use.Name, untrustedRead) {
+			results[i].Text = readBeforeChangeText
+			continue
+		}
 		authority := l.authority(untrustedRead &^ rules.ToleratesUntrusted(use.Name))
 		tool, args, refusal := l.check(ctx, use, actor, authority)
 		if refusal != "" {
@@ -354,6 +358,8 @@ func (l *loop) execute(ctx context.Context, tool workspaceTool, args json.RawMes
 		timeout = uploadToolTimeout
 	case rules.DeployWebsiteTool:
 		timeout = websiteToolTimeout
+	case rules.PushBranchTool:
+		timeout = pushToolTimeout
 	case rules.UpdateMemoryTool:
 		timeout = memoryToolTimeout
 	}

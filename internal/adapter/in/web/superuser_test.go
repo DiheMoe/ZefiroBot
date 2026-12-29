@@ -78,6 +78,8 @@ func TestAnOrdinaryUserIsRefusedByEverySuperUserEndpointBeforeAnyStoreIsRead(t *
 		{http.MethodPost, "tasks/1/cancel", ""},
 		{http.MethodPost, "tasks/1/messages", `{"text":"先别动迁移","key":"submission-0001-ab"}`},
 		{http.MethodPost, "tasks/1/questions/2/answer", `{"text":"用方案 A"}`},
+		{http.MethodGet, "commit-author", ""},
+		{http.MethodPut, "commit-author", `{"name":"小明","email":"me@example.com"}`},
 		{http.MethodGet, "image-theme", ""},
 		{http.MethodPut, "image-theme", `{"template":"card","palette":""}`},
 		{http.MethodDelete, "image-theme", ""},

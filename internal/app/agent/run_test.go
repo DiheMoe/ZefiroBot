@@ -752,8 +752,11 @@ func (k toolKeys) ToolKeys(context.Context) ([]port.ToolKey, error) {
 	keys := make([]port.ToolKey, 0, len(k))
 	for tool, key := range k {
 		service := rules.TavilyService
-		if tool == rules.DeployWebsiteTool {
+		switch tool {
+		case rules.DeployWebsiteTool:
 			service = rules.HereNowService
+		case rules.CodeHostWriteTool:
+			service = rules.GitHubService
 		}
 		keys = append(keys, port.ToolKey{Tool: tool, Service: service, APIKey: key})
 	}

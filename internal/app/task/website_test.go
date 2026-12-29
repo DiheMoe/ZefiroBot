@@ -41,7 +41,10 @@ type toolKeys interface{ port.ToolKeys }
 type fakeKeys struct{ toolKeys }
 
 func (fakeKeys) ToolKeys(context.Context) ([]port.ToolKey, error) {
-	return []port.ToolKey{{Tool: agentrules.DeployWebsiteTool, Service: "host", APIKey: "key"}}, nil
+	return []port.ToolKey{
+		{Tool: agentrules.DeployWebsiteTool, Service: "host", APIKey: "key"},
+		{Tool: agentrules.CodeHostWriteTool, Service: "host", APIKey: "code-key"},
+	}, nil
 }
 
 func newPublisher(host port.WebsiteHost) *Service {

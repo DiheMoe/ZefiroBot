@@ -1,4 +1,4 @@
-import type { CanceledTask, ConfirmedTask, NewTaskMessage, TaskAnswer, TaskDetail, Tasks } from './types.gen'
+import type { CanceledTask, CommitAuthor, ConfirmedTask, NewTaskMessage, TaskAnswer, TaskDetail, Tasks } from './types.gen'
 import { request } from './client'
 
 export function getTasks(before?: number): Promise<Tasks> {
@@ -24,4 +24,12 @@ export function sendTaskMessage(id: number, text: string, urgent: boolean, key: 
 
 export function answerTaskQuestion(id: number, question: number, text: string): Promise<void> {
   return request('POST', `tasks/${id}/questions/${question}/answer`, { body: { text } satisfies TaskAnswer })
+}
+
+export function getCommitAuthor(): Promise<CommitAuthor> {
+  return request('GET', 'commit-author')
+}
+
+export function setCommitAuthor(author: CommitAuthor): Promise<void> {
+  return request('PUT', 'commit-author', { body: author })
 }

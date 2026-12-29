@@ -150,11 +150,13 @@ type MemoryDigestSwitch struct {
 const (
 	ToolWebSearch     = "web_search"
 	ToolDeployWebsite = "deploy_website"
+	ToolCodeHost      = "code_host_write"
 )
 
 const (
 	ServiceTavily  = "tavily"
 	ServiceHereNow = "here.now"
+	ServiceGitHub  = "github"
 )
 
 type ToolKey struct {

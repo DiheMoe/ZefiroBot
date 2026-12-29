@@ -27,6 +27,7 @@ func (r *Runner) Run(ctx context.Context) error {
 	var tasks sync.WaitGroup
 	defer tasks.Wait()
 	tasks.Go(func() { r.keepSweeping(ctx) })
+	tasks.Go(func() { r.keepPushing(ctx) })
 	leaseID := ""
 	next := time.NewTimer(0)
 	defer next.Stop()

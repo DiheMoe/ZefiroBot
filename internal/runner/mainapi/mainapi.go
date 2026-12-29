@@ -114,6 +114,17 @@ func (c *Client) Finish(ctx context.Context, taskID int64, result api.ResultRequ
 	return err
 }
 
+func (c *Client) Pushes(ctx context.Context, runnerID string) ([]api.Push, error) {
+	var out api.Pushes
+	_, err := c.send(ctx, http.MethodGet, "runners/"+url.PathEscape(runnerID)+"/pushes", nil, &out)
+	return out.Pushes, err
+}
+
+func (c *Client) Pushed(ctx context.Context, pushID int64, result api.PushResult) error {
+	_, err := c.send(ctx, http.MethodPut, "pushes/"+strconv.FormatInt(pushID, 10), encode(result), nil)
+	return err
+}
+
 func taskPath(taskID int64) string {
 	return "tasks/" + strconv.FormatInt(taskID, 10)
 }

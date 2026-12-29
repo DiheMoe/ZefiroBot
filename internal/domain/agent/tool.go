@@ -49,11 +49,15 @@ const (
 	UploadFileTool         = "upload_file"
 	DeployWebsiteTool      = "deploy_website"
 	DeleteWebsiteTool      = "delete_website"
+	PushBranchTool         = "push_branch"
+	CodeHostReadTool       = "code_host_read"
+	CodeHostWriteTool      = "code_host_write"
 )
 
 const (
 	TavilyService  = "tavily"
 	HereNowService = "here.now"
+	GitHubService  = "github"
 )
 
 // UntrustedSource 是工具的结果里别人写的内容的来源，它能让模型照着做事，所以读过以后这一轮的权限会降低。
@@ -69,19 +73,23 @@ const (
 // tolerates 里的来源在检查这个工具的权限时不算。
 // tool_search 和 call_tool 不算 UntrustedToolSpecs，否则超级用户在同一次回答里先搜索、再调用只给超级用户用的 MCP 服务总会被拒绝。
 // 代价是一个 MCP 服务的工具说明能引着模型在同一次回答里调用另一个只给超级用户用的 MCP 服务。
+// 这一轮读过 blockedBy 里的来源以后不再执行这个工具，要等超级用户的下一条消息。
+// 公开仓库的 issue 和评论谁都能写，照着里面的话推送分支或者标签，会触发仓库的发布流程。
 type builtinTool struct {
 	reads     UntrustedSource
 	tolerates UntrustedSource
+	blockedBy UntrustedSource
 	group     string
 	draws     bool
 }
 
 const (
-	taskGroup    = "task"
-	messageGroup = "message"
-	renderGroup  = "render"
-	fileGroup    = "file"
-	websiteGroup = "website"
+	taskGroup     = "task"
+	messageGroup  = "message"
+	renderGroup   = "render"
+	fileGroup     = "file"
+	websiteGroup  = "website"
+	codeHostGroup = "code_host"
 )
 
 var builtinTools = map[string]builtinTool{
@@ -106,6 +114,9 @@ var builtinTools = map[string]builtinTool{
 	AnswerTaskQuestionTool: {group: taskGroup},
 	TaskStatusTool:         {reads: UntrustedTasks, group: taskGroup},
 	ReadTaskResultTool:     {reads: UntrustedTasks, group: taskGroup},
+	PushBranchTool:         {blockedBy: UntrustedOthers, group: codeHostGroup},
+	CodeHostReadTool:       {reads: UntrustedOthers, group: codeHostGroup},
+	CodeHostWriteTool:      {blockedBy: UntrustedOthers, group: codeHostGroup},
 	SendMessageTool:        {group: messageGroup},
 	GetAvatarTool:          {reads: UntrustedOthers, group: messageGroup},
 	ListMembersTool:        {reads: UntrustedOthers, group: messageGroup},
@@ -124,6 +135,10 @@ func ReadsUntrusted(tool string) UntrustedSource {
 
 func ToleratesUntrusted(tool string) UntrustedSource {
 	return builtinTools[tool].tolerates
+}
+
+func BlockedAfterReading(tool string, read UntrustedSource) bool {
+	return builtinTools[tool].blockedBy&read != 0
 }
 
 // BuiltinGroup 返回空字符串表示这个内置工具每次请求都要声明，不等用到时才加载。

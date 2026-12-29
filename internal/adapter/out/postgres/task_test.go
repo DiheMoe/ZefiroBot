@@ -573,3 +573,52 @@ func TestTheTaskOfAWebsiteIsFoundOnlyInItsWorkspaceAndOnlyOncePublished(t *testi
 		}
 	}
 }
+
+func TestAPushIsOfferedToTheRunnerThatDidTheTaskUntilItsFirstResult(t *testing.T) {
+	ctx, s := context.Background(), newTasks(t)
+	addTask(t, s, task.Queued, "zefiro")
+	done, _ := claim(t, s, "lease", taskNow.Add(task.LeaseTTL), "zefiro")
+	lease, err := storedLease(s, done.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	finished, err := done.Finish(task.Succeeded, task.Result{Branch: task.Branch(done.ID), Commits: []string{"feat: 加一个命令"}}, taskNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ok, err := s.SaveTask(ctx, finished); err != nil || !ok {
+		t.Fatalf("SaveTask = %v, %v", ok, err)
+	}
+	asked, err := s.AddPush(ctx, task.Push{TaskID: done.ID, Repo: "https://code.example/me/b", Branch: "feat/command", RequestedAt: taskNow})
+	if err != nil {
+		t.Fatal(err)
+	}
+	offered := func(runner string, since time.Time) []port.WaitingPush {
+		t.Helper()
+		pushes, err := s.WaitingPushes(ctx, runner, since)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pushes
+	}
+	before := taskNow.Add(-time.Minute)
+
+	if got, want := offered(lease.RunnerID, before), []port.WaitingPush{{ID: asked.ID, TaskID: done.ID, Target: "zefiro", Repo: "https://code.example/me/b", Branch: "feat/command"}}; !slices.Equal(got, want) {
+		t.Fatalf("offered %+v, want %+v", got, want)
+	}
+	if others, late := offered("another", before), offered(lease.RunnerID, taskNow); len(others) != 0 || len(late) != 0 {
+		t.Fatalf("offered %+v to another runner and %+v too late", others, late)
+	}
+	first := asked.Finish("https://code.example/a/b", "main", "", taskNow)
+	for _, result := range []task.Push{first, asked.Finish("", "", "没有权限", taskNow)} {
+		if err := s.FinishPush(ctx, result); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stored, err := s.Push(ctx, asked.ID)
+	stored.RequestedAt, stored.FinishedAt = stored.RequestedAt.UTC(), stored.FinishedAt.UTC()
+	first.RequestedAt, first.FinishedAt = first.RequestedAt.UTC(), first.FinishedAt.UTC()
+	if err != nil || stored != first || len(offered(lease.RunnerID, before)) != 0 {
+		t.Fatalf("stored push = %+v, %v, want the first result %+v and nothing left to push", stored, err, first)
+	}
+}

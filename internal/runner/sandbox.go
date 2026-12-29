@@ -68,6 +68,7 @@ func (r *Runner) sandboxSpec(task api.Task) (SandboxSpec, api.FailureKind) {
 		TaskID:     task.ID,
 		Repo:       r.cfg.Repos[task.Target],
 		Base:       task.Base,
+		Author:     task.Author,
 		References: references,
 		WorkDir:    r.workDir(task.ID),
 		Out:        r.outDir(task.ID),
@@ -82,12 +83,12 @@ func (r *Runner) sandboxSpec(task api.Task) (SandboxSpec, api.FailureKind) {
 			spec.Previous = r.workDir(p.ID)
 		}
 	}
-	address, remote := strings.CutPrefix(task.Target, "https://")
+	remote := strings.HasPrefix(task.Target, "https://")
 	if remote {
 		spec.Remote = task.Target
 	}
 	switch {
-	case remote && slices.ContainsFunc(strings.Split(address, "/"), dotSegment):
+	case hasDotSegment(task.Target):
 		return SandboxSpec{}, api.FailureBadTarget
 	case task.Target != "" && !remote && spec.Repo == "":
 		return SandboxSpec{}, api.FailureNoRepo
@@ -102,8 +103,9 @@ func (r *Runner) sandboxSpec(task api.Task) (SandboxSpec, api.FailureKind) {
 	return spec, ""
 }
 
-func dotSegment(s string) bool {
-	return s == "" || s == "." || s == ".."
+func hasDotSegment(target string) bool {
+	address, remote := strings.CutPrefix(target, "https://")
+	return remote && slices.ContainsFunc(strings.Split(address, "/"), func(s string) bool { return s == "" || s == "." || s == ".." })
 }
 
 func (j *job) collect(ctx context.Context, result *api.ResultRequest) {

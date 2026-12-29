@@ -56,6 +56,7 @@ func (a *CodingAgent) Command() []string {
 	command := []string{
 		"claude", "-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose", "--replay-user-messages",
 		"--permission-mode", "bypassPermissions", "--append-system-prompt-file", rulesFile,
+		"--settings", `{"attribution":false}`,
 	}
 	if a.cfg.Model != "" {
 		command = append(command, "--model", a.cfg.Model)

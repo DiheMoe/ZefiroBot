@@ -84,5 +84,14 @@ script:
 
 # 监控相关
 monitoring:
-  enabled: false                                # 是否创建 PodMonitor 和告警规则
-  labels: {}                                    # 这两个资源的标签
+  enabled: false                                # 是否创建 PodMonitor、告警规则和 alertmail
+  labels: {}                                    # PodMonitor 和告警规则的标签
+
+# 告警邮件相关, webhook 路径为 /alerts
+alertmail:
+  resources:
+    requests:
+      cpu: 10m
+      memory: 16Mi
+    limits:
+      memory: 64Mi

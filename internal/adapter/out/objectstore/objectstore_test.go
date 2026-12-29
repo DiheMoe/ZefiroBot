@@ -128,7 +128,7 @@ func TestAnObjectReadsBackAsWrittenAndAMissingOneIsNotFound(t *testing.T) {
 
 func TestAPublishedFileDownloadsFromItsLinkInsteadOfOpeningInTheBrowser(t *testing.T) {
 	s := newStore(t)
-	link, err := s.Publish(t.Context(), "报告 (1) [a&b].html", []byte("<script>1</script>"))
+	link, err := s.Publish(t.Context(), "报告 (1) [a&b] 100%+?.html", []byte("<script>1</script>"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -142,3 +142,28 @@ func TestTheSharedDataOfAWebsiteReachesTheHostWithoutTheScriptOfTheSandbox(t *te
 		}
 	}
 }
+
+type fakeFiles struct{ links int }
+
+func (f *fakeFiles) Publish(_ context.Context, name string, _ []byte) (string, error) {
+	f.links++
+	return fmt.Sprintf("https://files.example/%d/%s", f.links, name), nil
+}
+
+func TestFilesWithSimilarNamesAreAllKeptAndOneHandedInAgainReplacesItself(t *testing.T) {
+	s := newService(&fakeStore{}, &notices{})
+	s.d.PublicFiles = &fakeFiles{}
+	id := running(t, s).ID
+	for _, name := range []string{"a+b.zip", "a#b.zip", "a+b.zip"} {
+		if failure, err := s.DeliverFile(t.Context(), id, name, []byte("zip")); failure != "" || err != nil {
+			t.Fatalf("DeliverFile(%q) = %q, %v", name, failure, err)
+		}
+	}
+	done, err := asSuperUser(t, s).Task(t.Context(), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []rules.File{{Name: "a#b.zip", URL: "https://files.example/2/a#b.zip"}, {Name: "a+b.zip", URL: "https://files.example/3/a+b.zip"}}; !slices.Equal(done.Files, want) {
+		t.Fatalf("files = %+v, want %+v", done.Files, want)
+	}
+}

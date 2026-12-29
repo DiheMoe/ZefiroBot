@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"io"
 	"net/url"
+	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -25,6 +27,9 @@ const (
 	publishTimeout = 45 * time.Second
 	maxObjectBytes = 32 << 20
 )
+
+// 有的反向代理会拒绝编码过的这些字符，所以链接里不用它们。
+var urlUnsafe = regexp.MustCompile(`[/\\?#%;+]`)
 
 type Config struct {
 	Endpoint        string
@@ -70,7 +75,7 @@ const DownloadPrefix = "downloads/"
 
 // 浏览器一律下载、不直接打开，否则别人上传的网页会在这个域名下运行脚本。
 func (s *Store) Publish(ctx context.Context, name string, data []byte) (string, error) {
-	key := DownloadPrefix + rand.Text() + "/" + name
+	key := DownloadPrefix + rand.Text() + "/" + strings.TrimLeft(urlUnsafe.ReplaceAllString(name, "_"), ".")
 	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
 	object := s.object(key, "application/octet-stream", data)

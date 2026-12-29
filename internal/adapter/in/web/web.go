@@ -23,6 +23,7 @@ import (
 	"github.com/DiheMoe/ZefiroBot/internal/app/member"
 	"github.com/DiheMoe/ZefiroBot/internal/app/memory"
 	"github.com/DiheMoe/ZefiroBot/internal/app/pluginaccess"
+	"github.com/DiheMoe/ZefiroBot/internal/app/pluginkey"
 	"github.com/DiheMoe/ZefiroBot/internal/app/render"
 	"github.com/DiheMoe/ZefiroBot/internal/app/share"
 	skillapp "github.com/DiheMoe/ZefiroBot/internal/app/skill"
@@ -60,19 +61,20 @@ const (
 )
 
 type Deps struct {
-	Share    *share.Service
-	Alerts   *alertmail.Service
-	Accounts *account.Service
-	Members  *member.Service
-	Access   *pluginaccess.Service
-	Agent    *agent.Service
-	LLM      *llm.Service
-	Memory   *memory.Service
-	Render   *render.Service
-	Tasks    *task.Service
-	MCP      *mcpapp.Service
-	Skills   *skillapp.Service
-	Logger   *slog.Logger
+	Share      *share.Service
+	Alerts     *alertmail.Service
+	Accounts   *account.Service
+	Members    *member.Service
+	Access     *pluginaccess.Service
+	PluginKeys *pluginkey.Service
+	Agent      *agent.Service
+	LLM        *llm.Service
+	Memory     *memory.Service
+	Render     *render.Service
+	Tasks      *task.Service
+	MCP        *mcpapp.Service
+	Skills     *skillapp.Service
+	Logger     *slog.Logger
 }
 
 type handler struct {
@@ -110,6 +112,7 @@ func NewHandler(d Deps) http.Handler {
 	h.routeMemories(route)
 	h.routeUsage(route, within(catalogTimeout, bodyLimit, requestTimeout))
 	h.routeModels(route, within(providerTimeout, bodyLimit, requestTimeout))
+	h.routePluginKeys(route)
 	h.routeThemes(route)
 	h.routeAlertMailbox(route, within(mailTimeout, bodyLimit, requestTimeout))
 	h.routeTasks(route)
@@ -352,6 +355,8 @@ var errorFields = []struct {
 	{llm.ErrProviderExists, "name"},
 	{agentrules.ErrBaseURL, "base_url"},
 	{agentrules.ErrAPIKey, "api_key"},
+	{pluginkey.ErrRefused, "api_key"},
+	{pluginkey.ErrRemark, "remark"},
 	{mcp.ErrServerName, "name"},
 	{mcpapp.ErrNameTaken, "name"},
 	{mcpapp.ErrServerExists, "name"},

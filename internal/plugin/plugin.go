@@ -380,6 +380,19 @@ type Job struct {
 	Run   func(ctx context.Context) error
 }
 
+// RefusedAt 是第三方服务拒绝这个 key 的时间，重新接受后是零值。
+type APIKey struct {
+	ID        int64
+	Secret    string
+	RefusedAt time.Time
+}
+
+type APIKeys interface {
+	APIKeys(ctx context.Context) ([]APIKey, error)
+	// SetRefused 只保存 key 的 RefusedAt。
+	SetRefused(ctx context.Context, key APIKey) error
+}
+
 type Nicknames interface {
 	// 没有记过昵称的成员不在结果里。
 	MemberNicknames(ctx context.Context, openids []string) (map[string]string, error)
@@ -440,11 +453,13 @@ type Press struct {
 // Press 和 Command.Run 一样只在系统出问题时返回错误。
 // Match 的 call.Args 是整条消息的文字，几乎每条消息都要问，所以 Match 要便宜。
 // claimed 为 true 的消息不交给 Agent，也不进群聊记录。
+// CheckAPIKey 不为 nil 时，超级用户可以给这个插件填 key。
 type Plugin struct {
-	Descriptor Descriptor
-	Commands   []Command
-	Tools      []Tool
-	Jobs       []Job
-	Press      func(ctx context.Context, p Press) (Reply, error)
-	Match      func(ctx context.Context, call Call) (reply Reply, claimed bool, err error)
+	Descriptor  Descriptor
+	CheckAPIKey func(ctx context.Context, secret string) (accepted bool, err error)
+	Commands    []Command
+	Tools       []Tool
+	Jobs        []Job
+	Press       func(ctx context.Context, p Press) (Reply, error)
+	Match       func(ctx context.Context, call Call) (reply Reply, claimed bool, err error)
 }

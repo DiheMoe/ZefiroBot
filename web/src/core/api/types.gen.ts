@@ -430,6 +430,23 @@ export interface ToolKey {
 export interface ToolKeys {
   keys: ToolKey[];
 }
+export interface PluginKey {
+  id: number /* int64 */;
+  key_last4: string;
+  remark: string;
+  key_unreadable: boolean;
+  refused: boolean;
+}
+export interface PluginKeys {
+  keys: PluginKey[];
+}
+/**
+ * 修改时 APIKey 为空表示不换。
+ */
+export interface PluginKeyChange {
+  api_key: string;
+  remark: string;
+}
 export interface ToolKeyChange {
   service: string;
   api_key: string;

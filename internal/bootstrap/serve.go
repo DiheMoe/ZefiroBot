@@ -48,6 +48,7 @@ import (
 	"github.com/DiheMoe/ZefiroBot/internal/app/memory"
 	"github.com/DiheMoe/ZefiroBot/internal/app/pluginaccess"
 	"github.com/DiheMoe/ZefiroBot/internal/app/plugincall"
+	"github.com/DiheMoe/ZefiroBot/internal/app/pluginkey"
 	"github.com/DiheMoe/ZefiroBot/internal/app/pluginmessage"
 	"github.com/DiheMoe/ZefiroBot/internal/app/port"
 	"github.com/DiheMoe/ZefiroBot/internal/app/render"
@@ -121,6 +122,8 @@ func runServe(base *slog.Logger) error {
 	shareSvc := share.New(share.Deps{Store: postgres.NewSharedDocuments(pool)})
 	pictures := &qqmessage.Pictures{Bot: bot, Renderer: renderer, Themes: themes, Originals: shareSvc, PublicURL: cfg.publicURL}
 	names := postgres.NewNames(pool)
+	secretBox := encryption.New(cfg.secretKey)
+	pluginKeys := postgres.NewPluginKeys(pool, secretBox)
 	// 插件不能在 New 里发消息，因为那时 messages 还没有建好，它要的 access 依赖 loadPlugins 返回的 installed。
 	var messages *pluginmessage.Service
 	installed, plugins, migrations := loadPlugins(pluginDeps{
@@ -131,9 +134,9 @@ func runServe(base *slog.Logger) error {
 			})
 		},
 		nicknames: names,
+		keys:      pluginKeys,
 		logger:    base.With("component", "plugin"),
 	})
-	secretBox := encryption.New(cfg.secretKey)
 	mcpStore := postgres.NewMCPServers(pool, secretBox)
 	skillStore := postgres.NewSkills(pool)
 	accessStore := postgres.NewPluginAccess(pool)
@@ -345,19 +348,20 @@ func runServe(base *slog.Logger) error {
 		public.Handle(runnerapi.PathPrefix, stats.measureHandler("runner", runnerapi.NewHandler(taskSvc, cfg.runnerToken, base.With("component", "runnerapi"))))
 	}
 	public.Handle(web.PathPrefix, stats.measureHandler("web", web.NewHandler(web.Deps{
-		Share:    shareSvc,
-		Alerts:   alertmail.New(alertmail.Deps{Mailboxes: postgres.NewAlertMailboxes(pool, secretBox), Mailer: smtpmail.Mailer{}, Logger: base.With("component", "alertmail")}),
-		Accounts: accounts,
-		Members:  members,
-		Access:   access,
-		Agent:    agentSvc,
-		LLM:      llmSvc,
-		Memory:   memorySvc,
-		Render:   render.New(render.Deps{Renderer: renderer, Themes: themes}),
-		Tasks:    taskSvc,
-		MCP:      mcpSvc,
-		Skills:   skillSvc,
-		Logger:   base.With("component", "web"),
+		Share:      shareSvc,
+		Alerts:     alertmail.New(alertmail.Deps{Mailboxes: postgres.NewAlertMailboxes(pool, secretBox), Mailer: smtpmail.Mailer{}, Logger: base.With("component", "alertmail")}),
+		Accounts:   accounts,
+		Members:    members,
+		Access:     access,
+		PluginKeys: pluginkey.New(pluginkey.Deps{Store: pluginKeys, Plugins: plugins, Logger: base.With("component", "pluginkey")}),
+		Agent:      agentSvc,
+		LLM:        llmSvc,
+		Memory:     memorySvc,
+		Render:     render.New(render.Deps{Renderer: renderer, Themes: themes}),
+		Tasks:      taskSvc,
+		MCP:        mcpSvc,
+		Skills:     skillSvc,
+		Logger:     base.With("component", "web"),
 	})))
 	publicServer := newHTTPServer(recoverPanics(public, httpLogger), httpLogger)
 	opsLogger := base.With("component", "ops")

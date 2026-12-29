@@ -171,6 +171,24 @@ type ToolKeys struct {
 	Keys []ToolKey `json:"keys"`
 }
 
+type PluginKey struct {
+	ID            int64  `json:"id"`
+	KeyLast4      string `json:"key_last4"`
+	Remark        string `json:"remark"`
+	KeyUnreadable bool   `json:"key_unreadable"`
+	Refused       bool   `json:"refused"`
+}
+
+type PluginKeys struct {
+	Keys []PluginKey `json:"keys"`
+}
+
+// 修改时 APIKey 为空表示不换。
+type PluginKeyChange struct {
+	APIKey string `json:"api_key"`
+	Remark string `json:"remark"`
+}
+
 type ToolKeyChange struct {
 	Service string `json:"service"`
 	APIKey  string `json:"api_key"`

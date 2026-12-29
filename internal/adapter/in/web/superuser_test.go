@@ -14,6 +14,7 @@ import (
 	mcpapp "github.com/DiheMoe/ZefiroBot/internal/app/mcp"
 	"github.com/DiheMoe/ZefiroBot/internal/app/memory"
 	"github.com/DiheMoe/ZefiroBot/internal/app/pluginaccess"
+	"github.com/DiheMoe/ZefiroBot/internal/app/pluginkey"
 	"github.com/DiheMoe/ZefiroBot/internal/app/render"
 	skillapp "github.com/DiheMoe/ZefiroBot/internal/app/skill"
 	"github.com/DiheMoe/ZefiroBot/internal/app/task"
@@ -25,18 +26,19 @@ func TestAnOrdinaryUserIsRefusedByEverySuperUserEndpointBeforeAnyStoreIsRead(t *
 	logger := slog.New(slog.DiscardHandler)
 	members := notBannedMembers(logger, "root")
 	h := NewHandler(Deps{
-		Accounts: account.New(account.Deps{Accounts: &recordingAccounts{}, Members: members, Logger: logger}),
-		Members:  members,
-		Agent:    agent.New(agent.Deps{Logger: logger}),
-		LLM:      llm.New(llm.Deps{Logger: logger}),
-		Memory:   memory.New(memory.Deps{Logger: logger}),
-		Tasks:    task.New(task.Deps{Logger: logger}),
-		MCP:      mcpapp.New(mcpapp.Deps{Logger: logger}),
-		Skills:   skillapp.New(skillapp.Deps{}),
-		Render:   render.New(render.Deps{}),
-		Alerts:   alertmail.New(alertmail.Deps{Logger: logger}),
-		Access:   pluginaccess.New(pluginaccess.Deps{Installed: accessrules.NewInstalled([]plugin.Descriptor{agent.Descriptor}, nil)}),
-		Logger:   logger,
+		Accounts:   account.New(account.Deps{Accounts: &recordingAccounts{}, Members: members, Logger: logger}),
+		Members:    members,
+		Agent:      agent.New(agent.Deps{Logger: logger}),
+		LLM:        llm.New(llm.Deps{Logger: logger}),
+		PluginKeys: pluginkey.New(pluginkey.Deps{Logger: logger}),
+		Memory:     memory.New(memory.Deps{Logger: logger}),
+		Tasks:      task.New(task.Deps{Logger: logger}),
+		MCP:        mcpapp.New(mcpapp.Deps{Logger: logger}),
+		Skills:     skillapp.New(skillapp.Deps{}),
+		Render:     render.New(render.Deps{}),
+		Alerts:     alertmail.New(alertmail.Deps{Logger: logger}),
+		Access:     pluginaccess.New(pluginaccess.Deps{Installed: accessrules.NewInstalled([]plugin.Descriptor{agent.Descriptor}, nil)}),
+		Logger:     logger,
 	})
 	tests := []struct{ method, path, body string }{
 		{http.MethodGet, "usage", ""},
@@ -70,6 +72,10 @@ func TestAnOrdinaryUserIsRefusedByEverySuperUserEndpointBeforeAnyStoreIsRead(t *
 		{http.MethodGet, "tool-keys", ""},
 		{http.MethodPut, "tool-keys/web_search", `{"api_key":"tvly-12345678"}`},
 		{http.MethodDelete, "tool-keys/web_search", ""},
+		{http.MethodGet, "plugin-keys/steam", ""},
+		{http.MethodPost, "plugin-keys/steam", `{"api_key":"key-12345678"}`},
+		{http.MethodPut, "plugin-keys/steam/1", `{"api_key":"key-12345678"}`},
+		{http.MethodDelete, "plugin-keys/steam/1", ""},
 		{http.MethodGet, "memory-digest", ""},
 		{http.MethodPut, "memory-digest", `{"enabled":false}`},
 		{http.MethodGet, "tasks", ""},

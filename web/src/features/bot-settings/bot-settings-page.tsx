@@ -5,6 +5,7 @@ import { GlobalMemories } from './global-memories'
 import { ImageThemeCard } from './image-theme-card'
 import { MemoryDigestCard } from './memory-digest-card'
 import { PersonaCard } from './persona-card'
+import { SteamKeysCard } from './steam-keys-card'
 import { ToolKeysCard } from './tool-keys-card'
 
 export function BotSettingsPage() {
@@ -17,6 +18,7 @@ export function BotSettingsPage() {
             <PersonaCard />
             <ImageThemeCard />
             <ToolKeysCard />
+            <SteamKeysCard />
             <CommitAuthorCard />
           </>
         )}

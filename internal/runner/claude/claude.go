@@ -19,6 +19,8 @@ import (
 const (
 	tokenVariable  = "CLAUDE_CODE_OAUTH_TOKEN"
 	effortVariable = "CLAUDE_CODE_EFFORT_LEVEL"
+	// 编码代理做完以后，Claude Code 默认还要等没停的 Monitor 和子代理 10 分钟才退出。
+	backgroundWait = "CLAUDE_CODE_PRINT_BG_WAIT_CEILING_MS=300000"
 	// sandbox/Dockerfile 的 sandbox 阶段把规则放在这个路径上。
 	rulesFile = "/etc/zefiro/rules.md"
 
@@ -65,7 +67,7 @@ func (a *CodingAgent) Command() []string {
 }
 
 func (a *CodingAgent) Env() []string {
-	return []string{tokenVariable + "=" + a.cfg.Token, effortVariable + "=" + a.cfg.Effort}
+	return []string{tokenVariable + "=" + a.cfg.Token, effortVariable + "=" + a.cfg.Effort, backgroundWait}
 }
 
 func (a *CodingAgent) Redact(text string) string {

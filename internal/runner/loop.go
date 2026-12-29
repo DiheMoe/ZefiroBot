@@ -24,7 +24,6 @@ func (r *Runner) Run(ctx context.Context) error {
 	}
 	r.log.InfoContext(ctx, "Runner 已启动", "runner", r.cfg.ID, "repos", r.repoNames(), "concurrency", r.cfg.Concurrency)
 
-	slots := make(chan struct{}, r.cfg.Concurrency)
 	var tasks sync.WaitGroup
 	defer tasks.Wait()
 	tasks.Go(func() { r.keepSweeping(ctx) })
@@ -42,7 +41,7 @@ func (r *Runner) Run(ctx context.Context) error {
 			return nil
 		}
 		next.Reset(pollEvery)
-		leaseID = r.poll(ctx, leaseID, slots, &tasks)
+		leaseID = r.poll(ctx, leaseID, &tasks)
 	}
 }
 
@@ -77,9 +76,9 @@ func (r *Runner) repoNames() []string {
 // 返回值是下一次要用的租约编号。
 // 这次没有处理成时原样返回，下一次用同一个编号再领，主程序已经分给它的任务才不会没人跑。
 // 有编号等着重发时，暂停和名额都不拦它，因为那个任务在主程序那边可能已经是运行中。
-func (r *Runner) poll(ctx context.Context, leaseID string, slots chan struct{}, tasks *sync.WaitGroup) string {
+func (r *Runner) poll(ctx context.Context, leaseID string, tasks *sync.WaitGroup) string {
 	version, repos := r.cfg.Version, r.repoNames()
-	if leaseID == "" && (len(slots) == cap(slots) || r.paused()) {
+	if leaseID == "" && (int(r.busy.Load()) >= r.cfg.Concurrency || r.paused()) {
 		if err := r.mainProgram.Register(ctx, r.cfg.ID, api.RegisterRequest{Version: version, Repos: repos}); err != nil && ctx.Err() == nil {
 			r.log.WarnContext(ctx, "向主程序报到失败", "error", err)
 		}
@@ -94,9 +93,9 @@ func (r *Runner) poll(ctx context.Context, leaseID string, slots chan struct{}, 
 	case err == nil && task == nil:
 		return ""
 	case err == nil:
-		slots <- struct{}{}
+		r.busy.Add(1)
 		tasks.Go(func() {
-			defer func() { <-slots }()
+			defer r.busy.Add(-1)
 			r.run(ctx, leaseID, *task)
 		})
 		return ""

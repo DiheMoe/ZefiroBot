@@ -225,3 +225,40 @@ func TestAClaimWhoseAnswerWasLostIsRetriedEvenWhileTheRunnerIsPaused(t *testing.
 		}
 	})
 }
+
+func TestATaskWaitingForAnAnswerGivesItsSlotToAnotherTaskAndTakesItBackAfterwards(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		h.runner.cfg.Concurrency = 1
+		second, third := api.Task{ID: 8, Text: "分析一下"}, api.Task{ID: 9, Text: "再分析一下"}
+		h.api.claims = []claimReply{{task: &develop}, {task: &second}, {task: &third}}
+		ctx, stop := context.WithCancel(t.Context())
+		stopped := h.serve(ctx)
+
+		asking := h.sandbox()
+		asking.emit(inputRead(inputText(t, asking.nextInput(t))), turnEnded("[需要决定]\n旧表要不要删？"))
+		other := h.sandbox()
+		h.api.set(func(a *fakeAPI) { a.offered = []api.Message{{ID: 5, Text: "留着", Source: api.SourceUser}} })
+		asking.emit(inputRead(inputText(t, asking.nextInput(t))))
+		h.api.set(func(a *fakeAPI) { a.offered = nil })
+		finish(t, other)
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if claims, _ := h.api.claimsAndReports(); claims != 2 {
+			t.Fatalf("%d claims, want none while the answered task runs again", claims)
+		}
+
+		asking.emit(turnEnded("做完了"))
+		asking.awaitStdinClosed(t)
+		asking.end(Finished)
+		finish(t, h.sandbox())
+		synctest.Wait()
+		stop()
+		if err := <-stopped; err != nil {
+			t.Fatal(err)
+		}
+		if busy := h.runner.busy.Load(); busy != 0 {
+			t.Fatalf("%d slots still taken after every task ended", busy)
+		}
+	})
+}

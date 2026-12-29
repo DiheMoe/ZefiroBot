@@ -3,6 +3,7 @@ package runner
 import (
 	"log/slog"
 	"sync"
+	"sync/atomic"
 	"time"
 )
 
@@ -23,6 +24,10 @@ type Runner struct {
 	codingAgent CodingAgent
 	sandboxes   Sandboxes
 	log         *slog.Logger
+
+	// busy 是占着名额的任务数，等超级用户回答的任务不占。
+	// 收到回答的任务马上接着跑，所以它可能暂时超过 Concurrency。
+	busy atomic.Int32
 
 	mu          sync.Mutex
 	pausedUntil time.Time

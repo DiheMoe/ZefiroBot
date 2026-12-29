@@ -59,6 +59,11 @@ func (j *job) converse(ctx, stopping context.Context) {
 	j.escalate = time.NewTimer(time.Hour)
 	j.escalate.Stop()
 	defer j.escalate.Stop()
+	defer func() {
+		if j.held {
+			j.r.busy.Add(1)
+		}
+	}()
 	done, halt := ctx.Done(), stopping.Done()
 
 	for {
@@ -91,21 +96,23 @@ func (j *job) converse(ctx, stopping context.Context) {
 			j.stopSandbox(j.sandbox.Kill)
 			_ = j.stream.Close()
 		}
-		j.pauseTimersWhileWaiting()
+		j.yieldWhileWaiting()
 	}
 }
 
-// 问题交给了主程序才停住计时，因为交不上去的问题没有人会回答，要由空闲超时结束任务。
-func (j *job) pauseTimersWhileWaiting() {
+// 问题交给了主程序才停住计时、让出名额，因为交不上去的问题没有人会回答，要由空闲超时结束任务。
+func (j *job) yieldWhileWaiting() {
 	waiting := j.stdinOpen && j.asking == "" && j.transcript.waiting()
 	switch {
 	case waiting && !j.held:
 		j.held = true
+		j.r.busy.Add(-1)
 		j.left = time.Until(j.deadlineAt)
 		j.idle.Stop()
 		j.deadline.Stop()
 	case !waiting && j.held:
 		j.held = false
+		j.r.busy.Add(1)
 		j.deadlineAt = time.Now().Add(j.left)
 		j.idle.Reset(j.r.cfg.IdleTimeout)
 		j.deadline.Reset(j.left)

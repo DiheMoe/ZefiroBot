@@ -36,7 +36,7 @@ var taskTextParam = fmt.Sprintf(`交给编码代理的任务原文，最长 %d �
 不要编造文件名和函数名，用户的猜测写成要核实的问题。`, taskrules.TextLimit)
 
 // 任务的工具只看超级用户有没有对 Agent 说话，不看 call.Authority，否则群里有别人说话时，他自己也查不了、改不了任务。
-// 代价是同一批里别人的话能引着模型查看或者取消任务，发起任务仍然要超级用户自己确认。
+// 同一批里别人的要求靠提示词让模型不理会，发起任务还要超级用户自己确认。
 func (l *loop) taskTools() []plugin.Tool {
 	return []plugin.Tool{
 		{
@@ -59,9 +59,10 @@ func (l *loop) taskTools() []plugin.Tool {
 		},
 		{
 			Name:        rules.TaskMessageTool,
-			Description: "把超级用户这条消息的原文转发给一个排队或者运行中的任务的编码代理，用来问进度或者中途改要求，你不能改内容。编码代理的回答由程序直接发到聊天里。",
+			Description: "把超级用户的问题或者新要求转达给一个排队或者运行中的任务的编码代理。编码代理的回答由程序直接发到聊天里。",
 			Params: []plugin.Param{
 				{Name: "task", Description: taskNumberParam, Type: plugin.ParamInteger, Required: true},
+				{Name: "message", Description: "带给编码代理的话。它看不到聊天，引用的消息里用得到的内容也写进去。", Type: plugin.ParamString, Required: true},
 				{Name: "urgent", Description: "是否中断编码代理当前这一轮，默认等它做完手上这一步。", Type: plugin.ParamBoolean},
 			},
 			Permission: plugin.SuperUserOnly,
@@ -190,11 +191,11 @@ func (l *loop) taskStatus(ctx context.Context, call plugin.ToolCall, su *task.Su
 	return plugin.ToolReply{Text: statusText(d.Task, d.Messages, d.Question, time.Now())}, nil
 }
 
-// 带给编码代理的是超级用户的原文，不是模型写的参数，所以网页里的指令借不了这条路对编码代理说话。
 func (l *loop) taskMessage(ctx context.Context, call plugin.ToolCall, su *task.SuperUser) (plugin.ToolReply, error) {
 	var args struct {
-		Task   int64 `json:"task"`
-		Urgent bool  `json:"urgent"`
+		Task    int64  `json:"task"`
+		Message string `json:"message"`
+		Urgent  bool   `json:"urgent"`
 	}
 	if err := json.Unmarshal(call.Args, &args); err != nil {
 		return plugin.ToolReply{}, fmt.Errorf("解析 task_message 的参数：%w", err)
@@ -204,14 +205,14 @@ func (l *loop) taskMessage(ctx context.Context, call plugin.ToolCall, su *task.S
 		TaskID:    args.Task,
 		Workspace: call.Workspace,
 		ReplyTo:   asked.ReplyTo,
-		Text:      asked.Text,
+		Text:      args.Message,
 		Urgent:    args.Urgent,
 		At:        asked.At,
 	})
 	if err != nil {
 		return taskRefusal(err)
 	}
-	text := fmt.Sprintf("已经把用户这条消息的原文记下，会转发给任务 %d 的编码代理。", args.Task)
+	text := fmt.Sprintf("已经记下，会转给任务 %d 的编码代理。", args.Task)
 	if args.Urgent {
 		text += "它会中断手上的这一轮来看。"
 	} else {
@@ -312,10 +313,8 @@ func taskAdvice(err error) string {
 		return "回答交不过去了。"
 	case errors.Is(err, taskrules.ErrNoQuestion):
 		return "可能已经有人回答过了。"
-	case errors.Is(err, task.ErrEmptyRelay):
-		return "用户这条消息没有文字。"
 	case errors.Is(err, taskrules.ErrMessageTooLong):
-		return "回答太长时精简以后再交。"
+		return "精简以后再交。"
 	}
 	return ""
 }

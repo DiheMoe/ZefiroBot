@@ -221,42 +221,6 @@ func TestTheAgentIsToldOnceThatATaskEndedAndOnlyWithASuperUserSpeakingThatOneWai
 	})
 }
 
-func TestTaskMessageCarriesTheSuperUsersOwnWordsNotTheModels(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		m := newFakeStore()
-		store := &taskStore{tasks: []taskrules.Task{{ID: 1, Status: taskrules.Running}}}
-		steps := [][]rules.ToolUse{
-			{use("c1", "task_message", `{"task":1,"text":"模型自己写的话"}`)},
-			{use("c2", "task_message", `{"task":1,"urgent":true}`)},
-			nil,
-		}
-		llm := &fakeLLM{respond: func(n int, _ port.LLMRequest) (port.LLMResponse, error) {
-			if steps[n] == nil {
-				return answer("好的", 100), nil
-			}
-			return calls(steps[n]...), nil
-		}}
-		s := newServiceWithTasks(m, llm, store)
-		var d deliveries
-
-		submitAs(t, s, superUser, "任务 1 做到哪了", "m1")
-		submitAs(t, s, superUser, "告诉任务 1：先别动迁移", "m2")
-		drain(t.Context(), s, group, d.deliver, d.alert, noTyping)
-
-		if got := lastResults(llm.requests[1]); len(got) != 1 || !got[0].Error || !strings.Contains(got[0].Text, "参数不对") {
-			t.Fatalf("result of a call that brings its own text = %+v, want it refused", got)
-		}
-		if len(store.messages) != 1 {
-			t.Fatalf("relayed messages = %+v, want one", store.messages)
-		}
-		relayed := store.messages[0]
-		newest := m.entries[group][1].User[1]
-		if relayed.Text != "告诉任务 1：先别动迁移" || relayed.ReplyTo != "m2" || !relayed.Urgent || relayed.Workspace != group || !relayed.CreatedAt.Equal(newest.At) {
-			t.Fatalf("relayed message = %+v, want the newest input of the super user word for word", relayed)
-		}
-	})
-}
-
 func TestTheTaskToolsObeyASuperUserWhoeverElseIsTalkingAndNobodyElse(t *testing.T) {
 	const (
 		link     = "https://example.com/a"
@@ -266,7 +230,7 @@ func TestTheTaskToolsObeyASuperUserWhoeverElseIsTalkingAndNobodyElse(t *testing.
 	)
 	act := []rules.ToolUse{
 		use("c1", "cancel_task", `{"task":1}`),
-		use("c2", "task_message", `{"task":2}`),
+		use("c2", "task_message", `{"task":2,"message":"先别动迁移"}`),
 		use("c3", "task_status", `{"task":3}`),
 		use("c4", "read_task_result", `{"task":3}`),
 		use("c5", "answer_task_question", `{"task":4,"answer":"用新表"}`),
@@ -319,10 +283,10 @@ func TestTheTaskToolsObeyASuperUserWhoeverElseIsTalkingAndNobodyElse(t *testing.
 				drain(t.Context(), s, group, d.deliver, d.alert, noTyping)
 
 				canceled := store.tasks[0].Status == taskrules.Canceled
-				relayed := slices.ContainsFunc(store.messages, func(m taskrules.Message) bool { return m.Source == taskrules.SourceRelay && m.Text == asked })
+				relayed := slices.ContainsFunc(store.messages, func(m taskrules.Message) bool { return m.Source == taskrules.SourceRelay && m.ReplyTo == "m1" })
 				decided := slices.ContainsFunc(store.messages, func(m taskrules.Message) bool { return m.Source == taskrules.SourceUser })
 				if canceled != tt.obeyed || relayed != tt.obeyed || decided != tt.obeyed {
-					t.Fatalf("task 1 is %s and task messages are %+v, want the cancel, the super user's words and the decision passed on = %v", store.tasks[0].Status, store.messages, tt.obeyed)
+					t.Fatalf("task 1 is %s and task messages are %+v, want the cancel, the message and the decision passed on = %v", store.tasks[0].Status, store.messages, tt.obeyed)
 				}
 				results := lastResults(llm.requests[len(tt.batches)])
 				if strings.Contains(results[2].Text, taskText) != tt.obeyed || strings.Contains(results[3].Text, report) != tt.obeyed {

@@ -16,6 +16,7 @@ FROM golang:1.27.4-trixie AS sandbox
 ARG NODE_VERSION=26.14.0
 ARG NODE_SHA256=9d71dc178e15eb59247e7acfc863b1ad501d0c8feffbec81ff775d43cfb0e8f1
 ARG CLAUDE_CODE_VERSION=2.1.332
+ARG PLAYWRIGHT_VERSION=1.66.1
 
 RUN apt-get update \
  && apt-get install -y --no-install-recommends bubblewrap gh jq less procps ripgrep socat xz-utils zip \
@@ -28,6 +29,16 @@ RUN curl -fsSLo /tmp/node.tar.xz "https://nodejs.org/dist/v${NODE_VERSION}/node-
 
 RUN npm install -g "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}" \
  && npm cache clean --force
+
+ENV PLAYWRIGHT_BROWSERS_PATH=/usr/local/share/playwright \
+    NODE_PATH=/usr/local/lib/node_modules
+
+RUN npm install -g "playwright@${PLAYWRIGHT_VERSION}" \
+ && npm cache clean --force \
+ && apt-get update \
+ && apt-get install -y --no-install-recommends fonts-noto-cjk \
+ && playwright install --with-deps --only-shell chromium \
+ && rm -rf /var/lib/apt/lists/*
 
 RUN useradd --create-home --uid 1000 --shell /bin/bash dev \
  && mkdir -p /etc/zefiro /workspace /out /home/dev/go/pkg/mod /home/dev/.cache/go-build /home/dev/.npm \

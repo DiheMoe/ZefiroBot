@@ -25,7 +25,7 @@ var caches = []bwrap.Cache{
 }
 
 // 沙箱只从 Runner 的环境里拿到这几个镜像设好的变量，因为 Runner 自己的令牌也在环境变量里。
-var toolchainEnv = []string{"PATH", "GOPATH", "GOCACHE", "GOTOOLCHAIN", "DISABLE_AUTOUPDATER", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "ZEFIRO_NO_DOCKER"}
+var toolchainEnv = []string{"PATH", "GOPATH", "GOCACHE", "GOTOOLCHAIN", "DISABLE_AUTOUPDATER", "DISABLE_TELEMETRY", "DISABLE_ERROR_REPORTING", "ZEFIRO_NO_DOCKER", "PLAYWRIGHT_BROWSERS_PATH", "NODE_PATH"}
 
 func main() {
 	os.Exit(run(os.Args[1:]))

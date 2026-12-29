@@ -148,7 +148,6 @@ function TaskView({ id }: { id: number }) {
             {lost && <UndeliveredNote ref={undeliveredRef} undelivered={lost} running={running} question={question} />}
 
             {data.failure !== '' && <Note tone="red">{data.failure}</Note>}
-            {data.changed_code_in_analysis && <Note tone="amber">编码代理在分析任务中改动了代码。</Note>}
           </>
         )}
       >

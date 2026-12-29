@@ -20,7 +20,6 @@ func finishedTask(answer string) (taskrules.Task, time.Time) {
 	now := time.Now()
 	return taskrules.Task{
 		ID:        7,
-		Kind:      taskrules.Develop,
 		Target:    "ZefiroBot",
 		Status:    taskrules.Succeeded,
 		StartedAt: now.Add(-3 * time.Minute),

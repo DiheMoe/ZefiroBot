@@ -42,6 +42,8 @@ for src in /references/*/; do
 		fail "克隆 ${src} 失败"
 done
 
+mkdir -p /workspace/site /workspace/files || fail "新建交付目录失败"
+
 base=
 if [ -d /src ]; then
 	git clone --quiet /src /workspace/repo >&2 || fail "克隆 /src 失败"
@@ -117,10 +119,8 @@ if [ "${commits}" -gt 0 ]; then
 	write /out/diffstat.txt g diff-tree -r --numstat "${base}" "${ref}" ||
 		failout "写改动统计失败" /out/diffstat.txt.part
 fi
-if [ "${TASK_KIND:-}" = website ]; then
-	if [ -f dist/index.html ]; then
-		(cd dist && zip -qr /out/site.zip .) >&2 || failout "打包网页失败" /out/site.zip
-	fi
+if [ -n "$(ls -A /workspace/site 2>/dev/null)" ]; then
+	(cd /workspace/site && zip -qr /out/site.zip .) >&2 || failout "打包网页失败" /out/site.zip
 	if g rev-parse --verify --quiet "${ref}" >/dev/null; then
 		g archive --format=zip --output=/out/source.zip "${ref}" >&2 || failout "打包源代码失败" /out/source.zip
 	fi

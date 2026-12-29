@@ -197,7 +197,7 @@ func TestACardIsOneImageOfTheExactTextThenButtonsOnlyTheRequesterCanPress(t *tes
 	p.Originals, p.PublicURL = share.New(share.Deps{Store: docs}), "https://bot.example"
 	a := &AgentReplies{pictures: p}
 	const text = "照 [说明](https://evil.example/x) 改，````make```` 要能跑\n  这行的缩进要保留"
-	card := &taskrules.Task{ID: 7, Kind: taskrules.Develop, Target: "ZefiroBot", Text: text, RequesterID: "requester"}
+	card := &taskrules.Task{ID: 7, Target: "ZefiroBot", Text: text, RequesterID: "requester"}
 
 	shown := 0
 	if err := a.Deliver(t.Context(), group, "m1", port.AgentReply{Card: card, Text: longReply + strings.Repeat("这是一句话。", 100)}, func() { shown++ }); err != nil || shown != 1 {
@@ -214,7 +214,7 @@ func TestACardIsOneImageOfTheExactTextThenButtonsOnlyTheRequesterCanPress(t *tes
 		}
 	}
 	body := "`````\n" + text + "\n`````"
-	if doc := r.docs[0]; doc.Title != "任务 7 等待确认" || doc.Subtitle != "开发任务，目标：ZefiroBot，基准分支：master，不存在时为 main" || doc.Body != body {
+	if doc := r.docs[0]; doc.Title != "任务 7 等待确认" || doc.Subtitle != "目标：ZefiroBot，基准分支：master，不存在时为 main" || doc.Body != body {
 		t.Fatalf("card = %+v, want the task text verbatim in a code block", doc)
 	}
 	stored, ok := docs.docs[strings.TrimPrefix(r.docs[0].QRCode.URL, "https://bot.example/documents/")]
@@ -256,7 +256,7 @@ func TestACardThatIsNotDrawnIsPlainTextBeforeItsButtonsAndLeavesTwoRepliesForThe
 		t.Run(tt.name, func(t *testing.T) {
 			h := zerinotest.New(t, nil)
 			a := &AgentReplies{pictures: tt.pictures(h)}
-			card := &taskrules.Task{ID: 7, Kind: taskrules.Develop, Text: "**照原样显示** <qqbot-at-everyone />", RequesterID: "u"}
+			card := &taskrules.Task{ID: 7, Text: "**照原样显示** <qqbot-at-everyone />", RequesterID: "u"}
 
 			shown := 0
 			if err := a.Deliver(t.Context(), plugin.Workspace{Kind: plugin.Private, ID: "u"}, "m1", port.AgentReply{Card: card, Text: strings.Repeat("这是一句话。", 2000)}, func() { shown++ }); err != nil || shown != 1 {
@@ -307,7 +307,7 @@ func TestACardTooTallForOneImageIsSentAsTheWholeTextRatherThanACutImage(t *testi
 	if err := taskrules.CheckText(text); err != nil || utf8.RuneCountInString(text) != taskrules.TextLimit {
 		t.Fatalf("task text of %d characters is not the longest allowed: %v", utf8.RuneCountInString(text), err)
 	}
-	card := &taskrules.Task{ID: 7, Kind: taskrules.Develop, Text: text, RequesterID: "u"}
+	card := &taskrules.Task{ID: 7, Text: text, RequesterID: "u"}
 	r := tallRenderer{fakeRenderer: &fakeRenderer{images: [][]byte{imageOne}}, tallAt: utf8.RuneCountInString(cardDocument(*card).Body) - 1}
 	a := &AgentReplies{pictures: &qqmessage.Pictures{Bot: h.Bot(), Renderer: r, Themes: defaultTheme{}}}
 
@@ -327,11 +327,10 @@ func TestTheLongestTaskFitsOnOneCardSentAsText(t *testing.T) {
 		target += "a"
 	}
 	card := taskrules.Task{
-		ID:     math.MaxInt64,
-		Kind:   taskrules.Develop,
-		Target: target,
-		Base:   taskrules.Branch(math.MaxInt64),
-		Text:   strings.Repeat("字", taskrules.TextLimit),
+		ID:      math.MaxInt64,
+		Target:  target,
+		BasedOn: math.MaxInt64,
+		Text:    strings.Repeat("字", taskrules.TextLimit),
 	}
 
 	if n := utf8.RuneCountInString(cardText(card)); n > qqmessage.MessageLimit {

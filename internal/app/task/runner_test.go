@@ -17,7 +17,7 @@ import (
 
 func claim(t *testing.T, s *Service) rules.Task {
 	t.Helper()
-	claimed, ok, err := s.Claim(t.Context(), rules.Runner{ID: "runner", Version: "1"}, rand.Text())
+	claimed, _, ok, err := s.Claim(t.Context(), rules.Runner{ID: "runner", Version: "1"}, rand.Text())
 	if err != nil || !ok {
 		t.Fatalf("Claim = %v, %v", ok, err)
 	}

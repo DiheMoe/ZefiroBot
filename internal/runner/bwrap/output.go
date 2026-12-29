@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -35,6 +36,10 @@ func openPlain(path string, limit int64) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
+	return checkPlain(f, limit)
+}
+
+func checkPlain(f *os.File, limit int64) (*os.File, error) {
 	info, err := f.Stat()
 	switch {
 	case err != nil:
@@ -158,14 +163,56 @@ func (b *sandbox) SavePatch(path string) (bool, error) {
 	return true, nil
 }
 
-func (b *sandbox) Website() (site, source []byte, err error) {
-	builtSite, err := readPlain(filepath.Join(b.spec.Out, "site.zip"), api.MaxSiteBytes)
+func (b *sandbox) Site() ([]byte, error) {
+	site, err := readPlain(filepath.Join(b.spec.Out, "site.zip"), api.MaxSiteBytes)
+	return []byte(site), err
+}
+
+func (b *sandbox) Source() ([]byte, error) {
+	source, err := readPlain(filepath.Join(b.spec.Out, "source.zip"), api.MaxSourceBytes)
 	if err != nil {
-		return nil, nil, fmt.Errorf("构建结果：%w", err)
+		return nil, fmt.Errorf("源代码：%w", err)
 	}
-	committed, err := readPlain(filepath.Join(b.spec.Out, "source.zip"), api.MaxSourceBytes)
+	return []byte(source), nil
+}
+
+const filesDir = "files"
+
+// 沙箱能改整个工作目录，filesDir 和里面的文件都可能换成指向 Runner 读得到的别的文件的链接，所以经由 os.Root 打开，它不跟随指到工作目录外面的链接。
+func (b *sandbox) openFile(name string, flag int) (*os.File, error) {
+	root, err := os.OpenRoot(b.spec.WorkDir)
 	if err != nil {
-		return nil, nil, fmt.Errorf("源代码：%w", err)
+		return nil, err
 	}
-	return []byte(builtSite), []byte(committed), nil
+	defer func() { _ = root.Close() }()
+	return root.OpenFile(name, os.O_RDONLY|syscall.O_NONBLOCK|flag, 0)
+}
+
+func (b *sandbox) Files(limit int) ([]string, error) {
+	dir, err := b.openFile(filesDir, syscall.O_DIRECTORY)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = dir.Close() }()
+	names, err := dir.Readdirnames(limit)
+	if err != nil && !errors.Is(err, io.EOF) {
+		return nil, err
+	}
+	slices.Sort(names)
+	return names, nil
+}
+
+func (b *sandbox) File(name string) ([]byte, error) {
+	f, err := b.openFile(filepath.Join(filesDir, name), 0)
+	if err != nil {
+		return nil, err
+	}
+	if f, err = checkPlain(f, api.MaxFileBytes); err != nil {
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+	return io.ReadAll(f)
 }

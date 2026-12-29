@@ -3,12 +3,6 @@ package web
 import "time"
 
 const (
-	TaskDevelop = "develop"
-	TaskAnalyze = "analyze"
-	TaskWebsite = "website"
-)
-
-const (
 	TaskPending   = "pending"
 	TaskQueued    = "queued"
 	TaskRunning   = "running"
@@ -22,7 +16,6 @@ const (
 // Target 为空表示不指定仓库。
 type TaskSummary struct {
 	ID              int64      `json:"id"`
-	Kind            string     `json:"kind"`
 	Status          string     `json:"status"`
 	Target          string     `json:"target"`
 	Excerpt         string     `json:"excerpt"`
@@ -77,6 +70,11 @@ type TaskMessage struct {
 
 const RecentTaskMessages = 3
 
+type TaskFile struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
 type DiffStat struct {
 	Files   int `json:"files"`
 	Added   int `json:"added"`
@@ -85,28 +83,28 @@ type DiffStat struct {
 
 // 来自编码代理的文字都不可信。
 // Report 按 Markdown 显示，其余的都按纯文字显示，例如 Calls、Todos、Said、Question、Failure 和 Messages 里的 Answer。
-// Base 为空表示从默认的分支开始。
+// BasedOn 为 0 表示不接着别的任务做。
 type TaskDetail struct {
-	Task                  TaskSummary    `json:"task"`
-	Base                  string         `json:"base"`
-	Text                  string         `json:"text"`
-	ConfirmedAt           *time.Time     `json:"confirmed_at,omitempty"`
-	ElapsedSeconds        int64          `json:"elapsed_seconds"`
-	Turns                 int            `json:"turns"`
-	ProgressAt            *time.Time     `json:"progress_at,omitempty"`
-	Calls                 []TaskToolCall `json:"calls"`
-	Todos                 []TaskTodo     `json:"todos"`
-	Said                  string         `json:"said"`
-	Question              *TaskQuestion  `json:"question,omitempty"`
-	Messages              []TaskMessage  `json:"messages"`
-	Failure               string         `json:"failure"`
-	Branch                string         `json:"branch"`
-	WebsiteURL            string         `json:"website_url"`
-	Commits               []string       `json:"commits"`
-	DiffStat              *DiffStat      `json:"diff_stat,omitempty"`
-	HasPatch              bool           `json:"has_patch"`
-	ChangedCodeInAnalysis bool           `json:"changed_code_in_analysis,omitempty"`
-	Report                string         `json:"report"`
+	Task           TaskSummary    `json:"task"`
+	BasedOn        int64          `json:"based_on"`
+	Text           string         `json:"text"`
+	ConfirmedAt    *time.Time     `json:"confirmed_at,omitempty"`
+	ElapsedSeconds int64          `json:"elapsed_seconds"`
+	Turns          int            `json:"turns"`
+	ProgressAt     *time.Time     `json:"progress_at,omitempty"`
+	Calls          []TaskToolCall `json:"calls"`
+	Todos          []TaskTodo     `json:"todos"`
+	Said           string         `json:"said"`
+	Question       *TaskQuestion  `json:"question,omitempty"`
+	Messages       []TaskMessage  `json:"messages"`
+	Failure        string         `json:"failure"`
+	Branch         string         `json:"branch"`
+	WebsiteURL     string         `json:"website_url"`
+	Files          []TaskFile     `json:"files"`
+	Commits        []string       `json:"commits"`
+	DiffStat       *DiffStat      `json:"diff_stat,omitempty"`
+	HasPatch       bool           `json:"has_patch"`
+	Report         string         `json:"report"`
 }
 
 type ConfirmedTask struct {

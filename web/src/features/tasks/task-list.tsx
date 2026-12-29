@@ -3,7 +3,7 @@ import { TaskPending, TaskRunning } from '@/core/api'
 import { formatUSD } from '@/shared/money'
 import { formatRelative } from '@/shared/time'
 import { List, ListHeader, ListItem, RowLink, Status, TimeSince } from '@/shared/ui'
-import { confirmLeftMs, kindLabel, minutesLeftText, roughDuration, statusOf, targetLabel } from './labels'
+import { confirmLeftMs, minutesLeftText, roughDuration, statusOf, targetLabel } from './labels'
 import { taskPath } from './paths'
 
 export function TaskStatus({ task }: { task: TaskSummary }) {
@@ -21,7 +21,7 @@ function statusDetail(task: TaskSummary, now: number): string {
     return minutesLeftText(Math.max(0, confirmLeftMs(task, now)))
   if (task.status === TaskRunning)
     return `已运行 ${roughDuration(now - Date.parse(task.started_at ?? task.created_at))}`
-  return task.started_at ? formatUSD(task.cost_micro_usd) : ''
+  return task.cost_micro_usd > 0 ? formatUSD(task.cost_micro_usd) : ''
 }
 
 interface TaskListProps {
@@ -40,7 +40,6 @@ export function TaskList({ tasks, now, bare }: TaskListProps) {
             <RowLink to={taskPath(task.id)} className="line-clamp-2 break-words sm:line-clamp-1">{task.excerpt}</RowLink>
             <p className="flex min-w-0 gap-3 text-13 text-gray-900">
               <span className="shrink-0 tabular-nums">{`#${task.id}`}</span>
-              <span className="shrink-0">{kindLabel(task.kind)}</span>
               <span className="truncate">{targetLabel(task.target)}</span>
             </p>
           </div>

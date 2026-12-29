@@ -33,7 +33,10 @@ const (
 // sandbox/shared-data.js 用同样的规则检查，编码代理交付以前就能发现写错了。
 var sharedDataName = regexp.MustCompile(`^[a-z][a-z0-9_]{0,39}$`)
 
-var ErrNoWebsite = refusal.New(refusal.NotFound, "这个聊天里没有网页任务发布过这个网页")
+var (
+	ErrNoWebsite = refusal.New(refusal.NotFound, "这个聊天里没有任务发布过这个网页")
+	ErrNoSource  = refusal.New(refusal.NotFound, "这个网页没有可以下载的源代码")
+)
 
 // 编号猜得出来，所以源代码不能放在公开的 downloads/ 下。
 func sourceKey(id int64) string {
@@ -46,7 +49,7 @@ func (s *Service) PublishWebsite(ctx context.Context, id int64, site, source []b
 	switch {
 	case err != nil:
 		return "", noTask(err)
-	case t.Kind != rules.Website || t.Status != rules.Running:
+	case t.Status != rules.Running:
 		return "", rules.ErrNotRunning
 	}
 	files, shared, failure := siteFiles(site)
@@ -65,7 +68,7 @@ func (s *Service) PublishWebsite(ctx context.Context, id int64, site, source []b
 	if host == nil || key.APIKey == "" {
 		return "尚未设置网页托管服务的 key", nil
 	}
-	if s.d.Sources != nil {
+	if s.d.Sources != nil && len(source) > 0 {
 		if err := s.d.Sources.Put(ctx, sourceKey(id), "application/zip", source); err != nil {
 			return "", err
 		}
@@ -80,14 +83,40 @@ func (s *Service) PublishWebsite(ctx context.Context, id int64, site, source []b
 		return "", err
 	}
 	if failure != "" {
-		s.d.Logger.WarnContext(ctx, "网页任务的网页发布不了", "task", id, "service", key.Service, "error", err)
+		s.d.Logger.WarnContext(ctx, "任务的网页发布不了", "task", id, "service", key.Service, "error", err)
 		return failure, nil
 	}
 	_, err = s.change(ctx, id, func(t rules.Task) (rules.Task, error) { return t.Published(published.ID, published.URL) })
 	if err != nil {
 		return "", noTask(err)
 	}
-	s.d.Logger.InfoContext(ctx, "网页任务发布了网页", "task", id, "service", key.Service, "site_id", published.ID, "files", len(files))
+	s.d.Logger.InfoContext(ctx, "任务发布了网页", "task", id, "service", key.Service, "site_id", published.ID, "files", len(files))
+	return "", nil
+}
+
+// DeliverFile 返回的 failure 不为空表示文件没有交付，再试也是同样的结果，它会显示给用户。
+func (s *Service) DeliverFile(ctx context.Context, id int64, fileName string, data []byte) (failure string, err error) {
+	t, err := s.d.Tasks.Task(ctx, id)
+	name, ok := agentrules.DownloadName(fileName)
+	switch {
+	case err != nil:
+		return "", noTask(err)
+	case t.Status != rules.Running:
+		return "", rules.ErrNotRunning
+	case s.d.PublicFiles == nil:
+		return "尚未启用下载链接", nil
+	case !ok:
+		return fmt.Sprintf("文件名为空或者超过 %d 字", agentrules.DownloadNameRunes), nil
+	}
+	link, err := s.d.PublicFiles.Publish(ctx, name, data)
+	if err != nil {
+		return "", err
+	}
+	_, err = s.change(ctx, id, func(t rules.Task) (rules.Task, error) { return t.Delivered(rules.File{Name: name, URL: link}) })
+	if err != nil {
+		return "", noTask(err)
+	}
+	s.d.Logger.InfoContext(ctx, "任务交付了文件", "task", id, "bytes", len(data))
 	return "", nil
 }
 
@@ -173,7 +202,7 @@ func unzip(f *zip.File, limit int64) ([]byte, error) {
 	return io.ReadAll(io.LimitReader(content, limit+1))
 }
 
-// Website 返回的网页可能已经失效，工作区 workspace 里没有网页任务发布过它时返回 port.ErrNotFound。
+// Website 返回的网页可能已经失效，工作区 workspace 里没有任务发布过它时返回 port.ErrNotFound。
 func (s *Service) Website(ctx context.Context, workspace plugin.Workspace, url string) (port.Website, error) {
 	id, err := s.d.Tasks.WebsiteTask(ctx, workspace, url)
 	if err != nil {
@@ -186,14 +215,15 @@ func (s *Service) Website(ctx context.Context, workspace plugin.Workspace, url s
 // WebsiteSource 返回的是 zip，url 为空时取工作区 workspace 里最近发布的网页。
 func (s *Service) WebsiteSource(ctx context.Context, workspace plugin.Workspace, url string) ([]byte, error) {
 	id, err := s.d.Tasks.WebsiteTask(ctx, workspace, url)
-	if err == nil {
-		var source []byte
-		if source, err = s.d.Sources.Get(ctx, sourceKey(id)); err == nil {
-			return source, nil
-		}
-	}
 	if errors.Is(err, port.ErrNotFound) {
 		return nil, ErrNoWebsite
 	}
-	return nil, err
+	if err != nil {
+		return nil, err
+	}
+	source, err := s.d.Sources.Get(ctx, sourceKey(id))
+	if errors.Is(err, port.ErrNotFound) {
+		return nil, ErrNoSource
+	}
+	return source, err
 }

@@ -1,6 +1,7 @@
 package task
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"path"
@@ -22,25 +23,6 @@ const (
 	ConfirmWindow = 10 * time.Minute
 	LeaseTTL      = 10 * time.Minute
 )
-
-type Kind string
-
-const (
-	Develop Kind = "develop"
-	Analyze Kind = "analyze"
-	Website Kind = "website"
-)
-
-func (k Kind) Label() string {
-	switch k {
-	case Analyze:
-		return "分析"
-	case Website:
-		return "网页"
-	case Develop:
-	}
-	return "开发"
-}
 
 type Status string
 
@@ -87,8 +69,7 @@ var (
 	ErrResultPath      = refusal.New(refusal.Invalid, "结果里的位置只能是相对 Runner 数据目录的路径")
 	ErrSameResult      = errors.New("任务已经有了同样的结果")
 	ErrDifferentResult = refusal.New(refusal.Conflict, "任务已经有了不同的结果")
-	ErrNoBranch        = refusal.New(refusal.Invalid, "只能接续有结果分支的开发任务或网页任务")
-	ErrWebsiteTarget   = refusal.New(refusal.Invalid, "网页任务不能指定目标仓库")
+	ErrNotFinished     = refusal.New(refusal.Invalid, "只能接续已经结束的任务")
 	ErrCardNotShown    = refusal.New(refusal.Invalid, "确认卡片尚未发送到聊天中")
 	ErrNoQuestion      = refusal.New(refusal.Invalid, "任务当前没有待回答的问题")
 	ErrSuperseded      = refusal.New(refusal.Invalid, "编码代理已提出新的问题，原问题已失效")
@@ -120,13 +101,18 @@ type DiffStat struct {
 	Deleted int
 }
 
+type File struct {
+	Name string
+	URL  string
+}
+
 // Revision 每次修改加一，存储比较它以后才写入，所以两处同时修改同一个任务时后写的一方会失败，不会互相覆盖。
 type Task struct {
 	ID              int64
 	Revision        int64
-	Kind            Kind
 	Target          string
 	Base            string
+	BasedOn         int64
 	Text            string
 	Workspace       plugin.Workspace
 	RequesterID     string
@@ -139,9 +125,12 @@ type Task struct {
 	FinishedAt      time.Time
 	Progress        Progress
 	Result          Result
-	// 接着做的网页任务从上一个任务沿用这两个值。
-	WebsiteID  string
-	WebsiteURL string
+	Files           []File
+	// 接着做的任务从上一个任务沿用 WebsiteID 和 WebsiteURL，这样再次发布时链接不变。
+	// WebsitePublished 为 true 时它们才是这个任务发布的。
+	WebsiteID        string
+	WebsiteURL       string
+	WebsitePublished bool
 }
 
 func Branch(id int64) string {
@@ -155,16 +144,16 @@ func (t Task) TargetLabel() string {
 	return t.Target
 }
 
-func (t Task) BaseLabel() string {
+func (t Task) StartLabel() string {
 	switch {
-	case t.Base != "":
-		return t.Base
+	case t.BasedOn != 0:
+		return fmt.Sprintf("接着任务 %d", t.BasedOn)
 	case t.Target == "":
-		return "无"
+		return "基准分支：无"
 	case strings.HasPrefix(t.Target, "https://"):
-		return "远端默认分支"
+		return "基准分支：远端默认分支"
 	}
-	return "master，不存在时为 main"
+	return "基准分支：master，不存在时为 main"
 }
 
 func (t Task) Elapsed(now time.Time) time.Duration {
@@ -202,11 +191,6 @@ func formatExactDuration(d time.Duration) string {
 		return "不到 1 秒"
 	}
 	return strings.Join(parts, " ")
-}
-
-func (t Task) ChangedCodeInAnalysis() bool {
-	r := t.Result
-	return t.Kind == Analyze && (r.Branch != "" || len(r.Commits) > 0 || r.PatchPath != "")
 }
 
 // Runner 失联的任务没有交来结果，花费和轮数只有进度里最后报上来的。
@@ -301,16 +285,25 @@ func (t Task) Published(id, url string) (Task, error) {
 	if t.Status != Running {
 		return t, ErrNotRunning
 	}
-	t.WebsiteID, t.WebsiteURL = id, url
+	t.WebsiteID, t.WebsiteURL, t.WebsitePublished = id, url, true
 	return t, nil
 }
 
-// 沿用来的 WebsiteURL 不算这个任务发布的。
 func (t Task) PublishedURL() string {
-	if t.Kind != Website || t.Status != Succeeded {
+	if !t.WebsitePublished {
 		return ""
 	}
 	return t.WebsiteURL
+}
+
+// Runner 没收到响应时会重交，所以同名的文件换成新的链接。
+func (t Task) Delivered(f File) (Task, error) {
+	if t.Status != Running {
+		return t, ErrNotRunning
+	}
+	others := slices.DeleteFunc(slices.Clone(t.Files), func(old File) bool { return old.Name == f.Name })
+	t.Files = append(others, f)
+	return t, nil
 }
 
 func (t Task) FailIfLeaseExpired(leaseExpires, now time.Time) (Task, bool) {
@@ -333,11 +326,12 @@ func (t Task) end(status Status, now time.Time) Task {
 	return t
 }
 
-func (t Task) Continuation() (target, base string, err error) {
-	if t.Kind == Analyze || t.Result.Branch == "" {
-		return "", "", ErrNoBranch
+// Continuation 返回接着 t 做的新任务，它的原文、工作区、发起人、状态和时间由调用方填。
+func (t Task) Continuation() (Task, error) {
+	if !t.Status.Terminal() {
+		return Task{}, ErrNotFinished
 	}
-	return t.Target, t.Result.Branch, nil
+	return Task{Target: t.Target, Base: cmp.Or(t.Result.Branch, t.Base), BasedOn: t.ID, WebsiteID: t.WebsiteID, WebsiteURL: t.WebsiteURL}, nil
 }
 
 const UnansweredAtEnd = "（任务结束时编码代理未回答这条消息）"

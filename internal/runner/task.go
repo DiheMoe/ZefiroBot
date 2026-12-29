@@ -34,27 +34,33 @@ func KnownSource(source api.MessageSource) bool {
 	return known
 }
 
-const taskTextNote = "下面是超级用户确认过的任务原文，由机器人的 Agent 根据聊天写成。\n" +
-	"Agent 没有读过这个仓库，原文里提到的文件、函数和猜测都要你自己核实。\n"
+const preface = "你说的话和最终回答都用中文。最终回答先写结论，只写超级用户要知道的，能几句话说完就不分节。\n" +
+	"任务原文是超级用户确认过的，由机器人的 Agent 根据聊天写成。\n" +
+	"Agent 没有读过这个仓库，原文里提到的文件、函数和猜测都要你自己核实。\n" +
+	"原文要什么就交付什么，做法见沙箱规则里“交付”一节。\n\n"
 
-var prefaces = map[string]string{
-	api.KindDevelop: "任务种类：开发任务\n" + taskTextNote + "这个任务的交付物是当前分支上的提交和最终回答里的说明，按沙箱规则里“开发任务”一节完成。",
-	api.KindAnalyze: "任务种类：分析任务\n" + taskTextNote + "这个任务的交付物是最终回答里的报告，按沙箱规则里“分析任务”一节完成。",
-	api.KindWebsite: "任务种类：网页任务\n" + taskTextNote + "这个任务的交付物是构建好的网页、当前分支上的提交和最终回答里的说明，按沙箱规则里“网页任务”一节完成。",
-}
-
-func KnownKind(kind string) bool {
-	_, known := prefaces[kind]
-	return known
+func prompt(task api.Task, previousKept bool) string {
+	p := task.Previous
+	if p == nil {
+		return preface + "任务原文：\n" + task.Text
+	}
+	workspace := "它的工作目录已经清理，只剩提交过的代码。"
+	if previousKept {
+		workspace = "它的工作目录在 /previous，只能读，里面有它的 repo、site 和 files，用得上的直接复制过来，不用重做。"
+	}
+	return fmt.Sprintf("%s这个任务接着任务 %d 做。%s\n\n任务 %d 的原文：\n%s\n\n任务 %d 的最终回答：\n%s\n\n这次的任务原文：\n%s",
+		preface, p.ID, workspace, p.ID, p.Text, p.ID, p.Report, task.Text)
 }
 
 // 租约从领到任务一直续到结果交上去。
 // 沙箱退出以后，存提交最多要等 storeTimeout，结果交不上时还会再试，这段时间不续的话，租约可能在结果交来之前过期，主程序把任务记为 Runner 失联。
 func (r *Runner) run(ctx context.Context, leaseID string, task api.Task) {
 	log := r.log.With("task", task.ID)
-	r.setRunning(task.ID, true)
-	defer r.setRunning(task.ID, false)
-	log.InfoContext(ctx, "开始任务", "kind", task.Kind, "target", task.Target, "base", task.Base)
+	defer r.use(task.ID)()
+	if task.Previous != nil {
+		defer r.use(task.Previous.ID)()
+	}
+	log.InfoContext(ctx, "开始任务", "target", task.Target, "base", task.Base)
 	// Runner 要停时 ctx 取消，任务却还要续租约、叫停编码代理、保存它留下的东西。
 	// 这些事用的 leased 不随 ctx 取消，只在租约失效时取消。
 	leased, lost := context.WithCancelCause(context.WithoutCancel(ctx))
@@ -206,7 +212,7 @@ func (j *job) execute(ctx, stopping context.Context) (api.ResultRequest, bool) {
 	}
 	defer func() { _ = j.stream.Close() }()
 	j.stdinOpen = true
-	j.say(0, prefaces[task.Kind]+"\n\n"+task.Text, false)
+	j.say(0, prompt(task, spec.Previous != ""), false)
 
 	j.converse(ctx, stopping)
 

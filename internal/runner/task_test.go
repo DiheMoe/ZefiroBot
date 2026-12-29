@@ -17,7 +17,7 @@ import (
 	api "github.com/DiheMoe/ZefiroBot/protocol/runner"
 )
 
-var develop = api.Task{ID: 7, Kind: api.KindDevelop, Target: "ZefiroBot", Text: "加一个命令"}
+var develop = api.Task{ID: 7, Target: "ZefiroBot", Text: "加一个命令"}
 
 func TestATaskGoesFromCreateToRemoveAndReportsWhatTheSandboxLeftBehind(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
@@ -29,7 +29,6 @@ func TestATaskGoesFromCreateToRemoveAndReportsWhatTheSandboxLeftBehind(t *testin
 		}
 		wantSpec := SandboxSpec{
 			TaskID:     7,
-			Kind:       api.KindDevelop,
 			Repo:       "/repos/ZefiroBot/.git",
 			References: map[string]string{"ZerinoBot": "/repos/ZerinoBot/.git"},
 			WorkDir:    filepath.Join(h.data, "tasks", "7", "workspace"),
@@ -44,8 +43,8 @@ func TestATaskGoesFromCreateToRemoveAndReportsWhatTheSandboxLeftBehind(t *testin
 			t.Fatalf("sandbox = %+v\nwant %+v", sandbox.spec, wantSpec)
 		}
 		prompt := inputText(t, sandbox.nextInput(t))
-		if !strings.Contains(prompt, "开发任务") || !strings.HasSuffix(prompt, "加一个命令") {
-			t.Fatalf("first message to the coding agent = %q, want the kind of task and then its text", prompt)
+		if !strings.HasPrefix(prompt, preface) || !strings.HasSuffix(prompt, "加一个命令") {
+			t.Fatalf("first message to the coding agent = %q, want how to work and then the text of the task", prompt)
 		}
 
 		sandbox.emit(inputRead(prompt), calling("Bash", "go test ./..."), saying("测试过了，令牌是 "+agentToken))
@@ -338,7 +337,7 @@ func TestTheFinalAnswerKeepsTheTextOfEveryResultInOrder(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
 		h.api.offered = []api.Message{{ID: 5, Text: "进度怎么样了", Source: api.SourceRelay}}
-		sandbox := h.start(t.Context(), api.Task{ID: 8, Kind: api.KindAnalyze, Text: "分析一下"})
+		sandbox := h.start(t.Context(), api.Task{ID: 8, Text: "分析一下"})
 		sandbox.emit(inputRead(inputText(t, sandbox.nextInput(t))))
 		relay := inputText(t, sandbox.nextInput(t))
 

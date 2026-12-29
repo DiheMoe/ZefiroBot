@@ -490,9 +490,6 @@ export interface SkillSwitch {
 //////////
 // source: tasks.go
 
-export const TaskDevelop = "develop";
-export const TaskAnalyze = "analyze";
-export const TaskWebsite = "website";
 export const TaskPending = "pending";
 export const TaskQueued = "queued";
 export const TaskRunning = "running";
@@ -506,7 +503,6 @@ export const TaskExpired = "expired";
  */
 export interface TaskSummary {
   id: number /* int64 */;
-  kind: string;
   status: string;
   target: string;
   excerpt: string;
@@ -553,6 +549,10 @@ export interface TaskMessage {
   answered_at?: string;
 }
 export const RecentTaskMessages = 3;
+export interface TaskFile {
+  name: string;
+  url: string;
+}
 export interface DiffStat {
   files: number /* int */;
   added: number /* int */;
@@ -561,11 +561,11 @@ export interface DiffStat {
 /**
  * 来自编码代理的文字都不可信。
  * Report 按 Markdown 显示，其余的都按纯文字显示，例如 Calls、Todos、Said、Question、Failure 和 Messages 里的 Answer。
- * Base 为空表示从默认的分支开始。
+ * BasedOn 为 0 表示不接着别的任务做。
  */
 export interface TaskDetail {
   task: TaskSummary;
-  base: string;
+  based_on: number /* int64 */;
   text: string;
   confirmed_at?: string;
   elapsed_seconds: number /* int64 */;
@@ -579,10 +579,10 @@ export interface TaskDetail {
   failure: string;
   branch: string;
   website_url: string;
+  files: TaskFile[];
   commits: string[];
   diff_stat?: DiffStat;
   has_patch: boolean;
-  changed_code_in_analysis?: boolean;
   report: string;
 }
 export interface ConfirmedTask {

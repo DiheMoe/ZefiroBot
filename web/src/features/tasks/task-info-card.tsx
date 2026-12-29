@@ -1,13 +1,12 @@
-import type { ReactNode, Ref } from 'react'
-import type { TaskDetail } from '@/core/api'
+import type { Ref } from 'react'
+import type { TaskDetail, TaskFile } from '@/core/api'
 import { formatUSD } from '@/shared/money'
 import { formatDateTime, formatRelative } from '@/shared/time'
-import { Card, CopyButton, DescriptionList, ExternalLink } from '@/shared/ui'
-import { diffStatText, durationText, kindLabel, targetLabel } from './labels'
+import { Card, CopyButton, DescriptionList, ExternalLink, TextLink } from '@/shared/ui'
+import { diffStatText, durationText, targetLabel } from './labels'
+import { taskPath } from './paths'
 
-function baseLabel(base: string, target: string): ReactNode {
-  if (base)
-    return <span className="font-mono text-13 break-all">{base}</span>
+function baseLabel(target: string): string {
   return target.startsWith('https://') ? '远端默认分支' : 'master，不存在时为 main'
 }
 
@@ -17,16 +16,17 @@ export function TaskInfoCard({ ref, data, now }: { ref: Ref<HTMLElement>, data: 
     <Card ref={ref} tabIndex={-1} aria-label="任务属性">
       <DescriptionList
         items={[
-          { label: '类型', value: kindLabel(task.kind) },
           data.website_url !== '' && { label: '网页', value: <ExternalLink href={data.website_url}>{data.website_url}</ExternalLink> },
+          data.files.length > 0 && { label: '文件', value: <Files files={data.files} /> },
           { label: '仓库', value: targetLabel(task.target) },
-          task.target !== '' && { label: '基准分支', value: baseLabel(data.base, task.target) },
+          data.based_on !== 0 && { label: '接续任务', value: <TextLink to={taskPath(data.based_on)}>{`#${data.based_on}`}</TextLink> },
+          data.based_on === 0 && task.target !== '' && { label: '基准分支', value: baseLabel(task.target) },
           { label: '创建时间', value: formatDateTime(task.created_at) },
           data.confirmed_at !== undefined && { label: '确认时间', value: formatDateTime(data.confirmed_at) },
           task.started_at !== undefined && { label: '开始时间', value: formatDateTime(task.started_at) },
           task.finished_at !== undefined && { label: '结束时间', value: formatDateTime(task.finished_at) },
           task.started_at !== undefined && { label: '耗时', value: durationText(data.elapsed_seconds) },
-          task.started_at !== undefined && { label: '费用', value: formatUSD(task.cost_micro_usd) },
+          task.cost_micro_usd > 0 && { label: '费用', value: formatUSD(task.cost_micro_usd) },
           task.started_at !== undefined && { label: '轮数', value: data.turns },
           data.progress_at !== undefined && { label: '最近进度', value: task.finished_at === undefined ? formatRelative(data.progress_at, new Date(now)) : formatDateTime(data.progress_at) },
           data.branch !== '' && { label: '结果分支', value: <Branch name={data.branch} /> },
@@ -46,6 +46,14 @@ export function TaskInfoCard({ ref, data, now }: { ref: Ref<HTMLElement>, data: 
         </div>
       )}
     </Card>
+  )
+}
+
+function Files({ files }: { files: TaskFile[] }) {
+  return (
+    <ul className="space-y-1">
+      {files.map(file => <li key={file.name}><ExternalLink href={file.url}>{file.name}</ExternalLink></li>)}
+    </ul>
   )
 }
 

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -59,6 +60,8 @@ type fakeAPI struct {
 	siteErrs    []error
 	siteFailure string
 	published   int
+	website     api.WebsiteRequest
+	files       []string
 	answerErr   error
 	answerDelay time.Duration
 	askErrs     []error
@@ -179,7 +182,14 @@ func (a *fakeAPI) Answer(ctx context.Context, _, messageID int64, text string) e
 	return nil
 }
 
-func (a *fakeAPI) PublishWebsite(context.Context, int64, api.WebsiteRequest) (string, error) {
+func (a *fakeAPI) DeliverFile(_ context.Context, _ int64, name string, _ []byte) (string, error) {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	a.files = append(a.files, name)
+	return "", nil
+}
+
+func (a *fakeAPI) PublishWebsite(_ context.Context, _ int64, req api.WebsiteRequest) (string, error) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if len(a.siteErrs) > 0 {
@@ -188,6 +198,7 @@ func (a *fakeAPI) PublishWebsite(context.Context, int64, api.WebsiteRequest) (st
 		return "", err
 	}
 	a.published++
+	a.website = req
 	return a.siteFailure, nil
 }
 
@@ -233,6 +244,7 @@ type fakeSandbox struct {
 	patchErr   error
 	site       []byte
 	source     []byte
+	files      map[string][]byte
 }
 
 func (b *fakeSandbox) end(ending Ending) {
@@ -327,8 +339,18 @@ func (b *fakeSandbox) StoreCommits(ctx context.Context, repo string) error {
 	return b.storeErr
 }
 
-func (b *fakeSandbox) Website() (site, source []byte, err error) {
-	return b.site, b.source, nil
+func (b *fakeSandbox) Site() ([]byte, error)   { return b.site, nil }
+func (b *fakeSandbox) Source() ([]byte, error) { return b.source, nil }
+
+func (b *fakeSandbox) Files(int) ([]string, error) {
+	return slices.Sorted(maps.Keys(b.files)), nil
+}
+
+func (b *fakeSandbox) File(name string) ([]byte, error) {
+	if b.files[name] == nil {
+		return nil, errors.New("读不出来")
+	}
+	return b.files[name], nil
 }
 
 func (b *fakeSandbox) SavePatch(path string) (bool, error) {

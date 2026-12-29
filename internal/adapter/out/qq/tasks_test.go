@@ -74,7 +74,7 @@ func (r *blockingRenderer) Document(ctx context.Context, theme renderrules.Theme
 
 func TestATaskConfirmedWhileTheAnswerAfterItsCardIsStillBeingDrawnIsQueued(t *testing.T) {
 	store := &memoryTasks{tasks: map[int64]taskrules.Task{
-		7: {ID: 7, Kind: taskrules.Develop, Status: taskrules.Pending, Text: "加一个命令", RequesterID: "root", CreatedAt: time.Now()},
+		7: {ID: 7, Status: taskrules.Pending, Text: "加一个命令", RequesterID: "root", CreatedAt: time.Now()},
 	}}
 	svc := task.New(task.Deps{Tasks: store, SuperUsers: []string{"root"}, Logger: slog.New(slog.DiscardHandler)})
 	su, err := svc.SuperUser(plugin.Actor{ID: "root", SuperUser: true})

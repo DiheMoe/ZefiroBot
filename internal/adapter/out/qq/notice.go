@@ -23,7 +23,7 @@ const (
 )
 
 func cardText(t taskrules.Task) string {
-	return fmt.Sprintf("任务 %d 等待确认\n类型：%s\n目标：%s\n基准分支：%s\n原文：\n%s", t.ID, t.Kind.Label(), t.TargetLabel(), t.BaseLabel(), t.Text)
+	return fmt.Sprintf("任务 %d 等待确认\n目标：%s\n%s\n原文：\n%s", t.ID, t.TargetLabel(), t.StartLabel(), t.Text)
 }
 
 // 任务原文要放在代码块里照原样画出来，因为排版过的 Markdown 会藏起其中一部分，例如链接的地址。
@@ -31,7 +31,7 @@ func cardText(t taskrules.Task) string {
 func cardDocument(t taskrules.Task) renderrules.Document {
 	return renderrules.Document{
 		Title:    fmt.Sprintf("任务 %d 等待确认", t.ID),
-		Subtitle: t.Kind.Label() + "任务，目标：" + t.TargetLabel() + "，基准分支：" + t.BaseLabel(),
+		Subtitle: "目标：" + t.TargetLabel() + "，" + t.StartLabel(),
 		Body:     markdown.CodeBlock(t.Text),
 	}
 }
@@ -40,8 +40,11 @@ func usageText(t taskrules.Task, now time.Time) string {
 	if t.StartedAt.IsZero() {
 		return ""
 	}
-	parts := []string{"用时 " + taskrules.FormatDuration(t.Elapsed(now)), "费用 " + t.Cost().String(), fmt.Sprintf("共 %d 轮", t.Turns())}
-	return strings.Join(parts, "，")
+	parts := []string{"用时 " + taskrules.FormatDuration(t.Elapsed(now))}
+	if cost := t.Cost(); cost > 0 {
+		parts = append(parts, "费用 "+cost.String())
+	}
+	return strings.Join(append(parts, fmt.Sprintf("共 %d 轮", t.Turns())), "，")
 }
 
 func outcomeLines(t taskrules.Task) []string {
@@ -49,6 +52,9 @@ func outcomeLines(t taskrules.Task) []string {
 	var lines []string
 	if url := t.PublishedURL(); url != "" {
 		lines = append(lines, fmt.Sprintf("网页（%d 天后失效）：%s", agentrules.WebsiteDays, url))
+	}
+	for _, f := range t.Files {
+		lines = append(lines, fmt.Sprintf("文件 %s（%d 天后失效）：%s", f.Name, agentrules.DownloadRetentionDays, f.URL))
 	}
 	if r.Branch != "" {
 		lines = append(lines, "分支："+r.Branch)
@@ -68,15 +74,12 @@ func outcomeLines(t taskrules.Task) []string {
 	} else if t.Status == taskrules.Canceled {
 		lines = append(lines, "没有未提交的改动")
 	}
-	if t.ChangedCodeInAnalysis() {
-		lines = append(lines, "分析任务不应修改代码，但编码代理留下了改动")
-	}
 	return lines
 }
 
 func finishedText(t taskrules.Task, now time.Time) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "任务 %d（%s，%s）%s", t.ID, t.Kind.Label(), t.TargetLabel(), t.Status.Label())
+	fmt.Fprintf(&b, "任务 %d（%s）%s", t.ID, t.TargetLabel(), t.Status.Label())
 	if reason := t.Result.FailureText(); reason != "" {
 		b.WriteString("\n原因：" + reason)
 	}
@@ -116,7 +119,7 @@ func finishedDocument(t taskrules.Task, now time.Time) renderrules.Document {
 	return renderrules.Document{
 		Title:    title,
 		Badge:    t.Status.Label(),
-		Subtitle: t.Kind.Label() + "任务，目标：" + t.TargetLabel(),
+		Subtitle: "目标：" + t.TargetLabel(),
 		Footer:   usageText(t, now),
 		Body:     body.String(),
 	}

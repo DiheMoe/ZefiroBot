@@ -14,7 +14,7 @@ type Tasks interface {
 	// 没有这个任务时返回 ErrNotFound。
 	Task(ctx context.Context, id int64) (task.Task, error)
 	// 只返回任务号小于 before 的任务，before 为 0 时从最新的任务开始。
-	// 任务里只有 ID、Kind、Target、Text、Status、CancelRequested、CreatedAt、StartedAt、FinishedAt、Progress，以及 Result 里的 Cost、Turns 和 Duration。
+	// 任务里只有 ID、Target、Text、Status、CancelRequested、CreatedAt、StartedAt、FinishedAt、Progress，以及 Result 里的 Cost、Turns 和 Duration。
 	RecentTasks(ctx context.Context, before int64, limit int) ([]task.Task, error)
 	// FinishedTasks 只返回工作区 workspace 里在 since 以后结束的任务，按任务号从小到大排。
 	FinishedTasks(ctx context.Context, workspace plugin.Workspace, since time.Time) ([]FinishedTask, error)
@@ -54,10 +54,10 @@ type Tasks interface {
 
 type FinishedTask struct {
 	ID          int64
-	Kind        task.Kind
 	Status      task.Status
 	ReportRunes int
 	WebsiteURL  string
+	Files       int
 }
 
 type RunnerTasks interface {

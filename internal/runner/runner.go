@@ -26,11 +26,11 @@ type Runner struct {
 
 	mu          sync.Mutex
 	pausedUntil time.Time
-	running     map[int64]bool
+	inUse       map[int64]int
 }
 
 func New(cfg Config, api MainProgram, agent CodingAgent, sandboxes Sandboxes, logger *slog.Logger) *Runner {
-	return &Runner{cfg: cfg, mainProgram: api, codingAgent: agent, sandboxes: sandboxes, log: logger, running: map[int64]bool{}}
+	return &Runner{cfg: cfg, mainProgram: api, codingAgent: agent, sandboxes: sandboxes, log: logger, inUse: map[int64]int{}}
 }
 
 const (

@@ -1,6 +1,6 @@
 import type { DiffStat, Tasks, TaskSummary } from '@/core/api'
 import type { StatusTone } from '@/shared/ui'
-import { TaskAnalyze, TaskCanceled, TaskExpired, TaskFailed, TaskPending, TaskQueued, TaskRunning, TaskSucceeded, TaskTimedOut, TaskWebsite } from '@/core/api'
+import { TaskCanceled, TaskExpired, TaskFailed, TaskPending, TaskQueued, TaskRunning, TaskSucceeded, TaskTimedOut } from '@/core/api'
 
 const statuses: Record<string, { label: string, tone: StatusTone }> = {
   [TaskPending]: { label: '待确认', tone: 'amber' },
@@ -15,12 +15,6 @@ const statuses: Record<string, { label: string, tone: StatusTone }> = {
 
 export function statusOf(status: string): { label: string, tone: StatusTone } {
   return statuses[status]
-}
-
-export function kindLabel(kind: string): string {
-  if (kind === TaskWebsite)
-    return '网页'
-  return kind === TaskAnalyze ? '分析' : '开发'
 }
 
 export function targetLabel(target: string): string {

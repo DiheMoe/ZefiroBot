@@ -54,15 +54,10 @@ func (c *Client) Register(ctx context.Context, runnerID string, req api.Register
 func (c *Client) Claim(ctx context.Context, req api.LeaseRequest) (*api.Task, error) {
 	var lease api.LeaseResponse
 	status, err := c.send(ctx, http.MethodPost, "leases", encode(req), &lease)
-	switch {
-	case err != nil:
-		return nil, err
-	case status == http.StatusCreated && lease.Task == nil:
+	if err == nil && status == http.StatusCreated && lease.Task == nil {
 		return nil, errors.New("POST leases 返回了 201，响应里却没有任务")
-	case lease.Task != nil && !runner.KnownKind(lease.Task.Kind):
-		return lease.Task, fmt.Errorf("%w：任务种类 %q", runner.ErrUnsupported, lease.Task.Kind)
 	}
-	return lease.Task, nil
+	return lease.Task, err
 }
 
 func (c *Client) Renew(ctx context.Context, leaseID string) (api.Renewal, error) {
@@ -97,8 +92,16 @@ func (c *Client) Answer(ctx context.Context, taskID, messageID int64, text strin
 }
 
 func (c *Client) PublishWebsite(ctx context.Context, taskID int64, req api.WebsiteRequest) (string, error) {
-	var out api.WebsiteResponse
-	_, err := c.sendWithin(ctx, api.WebsiteTimeout+10*time.Second, http.MethodPut, taskPath(taskID)+"/website", encode(req), &out)
+	return c.deliver(ctx, taskPath(taskID)+"/website", "application/json", encode(req))
+}
+
+func (c *Client) DeliverFile(ctx context.Context, taskID int64, name string, data []byte) (string, error) {
+	return c.deliver(ctx, taskPath(taskID)+"/files?name="+url.QueryEscape(name), "application/octet-stream", data)
+}
+
+func (c *Client) deliver(ctx context.Context, path, contentType string, body []byte) (failure string, err error) {
+	var out api.DeliveryResponse
+	_, err = c.sendWithin(ctx, api.DeliveryTimeout+10*time.Second, http.MethodPut, path, contentType, body, &out)
 	return out.Failure, err
 }
 
@@ -141,10 +144,10 @@ func fit(text string, limit int, encode func(string) []byte) []byte {
 }
 
 func (c *Client) send(ctx context.Context, method, path string, body []byte, out any) (status int, err error) {
-	return c.sendWithin(ctx, timeout, method, path, body, out)
+	return c.sendWithin(ctx, timeout, method, path, "application/json", body, out)
 }
 
-func (c *Client) sendWithin(ctx context.Context, limit time.Duration, method, path string, body []byte, out any) (status int, err error) {
+func (c *Client) sendWithin(ctx context.Context, limit time.Duration, method, path, contentType string, body []byte, out any) (status int, err error) {
 	ctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, method, c.base+path, bytes.NewReader(body))
@@ -154,7 +157,7 @@ func (c *Client) sendWithin(ctx context.Context, limit time.Duration, method, pa
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	req.Header.Set("User-Agent", c.userAgent)
 	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
+		req.Header.Set("Content-Type", contentType)
 	}
 	resp, err := c.http.Do(req)
 	if err != nil {

@@ -140,7 +140,9 @@ system is read-only
 1
 runner is out of reach
 only its own processes
+files
 repo
+site
 shared
 1
 secret

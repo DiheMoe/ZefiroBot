@@ -10,7 +10,7 @@
 - **扩展能力**：支持联网搜索、图像生成与编辑、长期记忆、[Agent Skills](https://agentskills.io/) 和 [MCP](https://modelcontextprotocol.io/)。
 - **程序化工具调用（PTC）**：脚本在 [nanocell](https://github.com/nanocell-labs/nanocell) 沙箱中执行。
 - **网页管理面板**：配置模型、记忆、技能、MCP 服务器、任务与用户，查看用量统计与预算。
-- **沙箱开发任务**：通过 Runner 在隔离沙箱中异步执行开发与代码分析任务。
+- **沙箱开发任务**：通过 Runner 在隔离沙箱中异步执行开发任务，交付代码、网页、文件或分析报告。
 
 ## 功能
 

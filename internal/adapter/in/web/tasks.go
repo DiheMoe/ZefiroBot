@@ -28,12 +28,6 @@ func (h *handler) routeTasks(route func(string, endpoint)) {
 	route("POST tasks/{id}/questions/{question}/answer", h.signedIn(asSuperUser(h, h.taskSender, withBody(h.answerQuestion))))
 }
 
-var taskKinds = map[taskrules.Kind]string{
-	taskrules.Develop: api.TaskDevelop,
-	taskrules.Analyze: api.TaskAnalyze,
-	taskrules.Website: api.TaskWebsite,
-}
-
 var taskStatuses = map[taskrules.Status]string{
 	taskrules.Pending:   api.TaskPending,
 	taskrules.Queued:    api.TaskQueued,
@@ -58,7 +52,6 @@ func excerptOf(text string) string {
 func taskSummaryOf(t taskrules.Task, waiting bool) api.TaskSummary {
 	s := api.TaskSummary{
 		ID:              t.ID,
-		Kind:            taskKinds[t.Kind],
 		Status:          taskStatuses[t.Status],
 		Target:          t.Target,
 		Excerpt:         excerptOf(t.Text),
@@ -113,25 +106,28 @@ func (h *handler) task(w http.ResponseWriter, r *http.Request, su *task.SuperUse
 	t, messages, question := d.Task, d.Messages, d.Question
 	p, result := t.Progress, t.Result
 	out := api.TaskDetail{
-		Task:                  taskSummaryOf(t, question.ID != 0),
-		Base:                  t.Base,
-		Text:                  t.Text,
-		ConfirmedAt:           optionalTime(t.ConfirmedAt),
-		ElapsedSeconds:        int64(t.Elapsed(time.Now()) / time.Second),
-		Turns:                 t.Turns(),
-		ProgressAt:            optionalTime(p.At),
-		Calls:                 make([]api.TaskToolCall, len(p.Calls)),
-		Todos:                 make([]api.TaskTodo, len(p.Todos)),
-		Said:                  p.Said,
-		Messages:              make([]api.TaskMessage, len(messages)),
-		Failure:               result.FailureText(),
-		Branch:                result.Branch,
-		WebsiteURL:            t.PublishedURL(),
-		Commits:               append([]string{}, result.Commits...),
-		DiffStat:              diffStatOf(result.DiffStat),
-		HasPatch:              result.PatchPath != "",
-		ChangedCodeInAnalysis: t.ChangedCodeInAnalysis(),
-		Report:                result.Report,
+		Task:           taskSummaryOf(t, question.ID != 0),
+		BasedOn:        t.BasedOn,
+		Text:           t.Text,
+		ConfirmedAt:    optionalTime(t.ConfirmedAt),
+		ElapsedSeconds: int64(t.Elapsed(time.Now()) / time.Second),
+		Turns:          t.Turns(),
+		ProgressAt:     optionalTime(p.At),
+		Calls:          make([]api.TaskToolCall, len(p.Calls)),
+		Todos:          make([]api.TaskTodo, len(p.Todos)),
+		Said:           p.Said,
+		Messages:       make([]api.TaskMessage, len(messages)),
+		Failure:        result.FailureText(),
+		Branch:         result.Branch,
+		WebsiteURL:     t.PublishedURL(),
+		Files:          make([]api.TaskFile, len(t.Files)),
+		Commits:        append([]string{}, result.Commits...),
+		DiffStat:       diffStatOf(result.DiffStat),
+		HasPatch:       result.PatchPath != "",
+		Report:         result.Report,
+	}
+	for i, f := range t.Files {
+		out.Files[i] = api.TaskFile{Name: f.Name, URL: f.URL}
 	}
 	for i, c := range p.Calls {
 		out.Calls[i] = api.TaskToolCall{Tool: c.Tool, Detail: c.Detail}

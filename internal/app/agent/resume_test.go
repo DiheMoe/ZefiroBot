@@ -118,12 +118,12 @@ func TestATaskStartedBeforeAnInterruptionGetsItsCardAndNoSecondTaskFromTheInstan
 		llm := &fakeLLM{respond: func(n int, _ port.LLMRequest) (port.LLMResponse, error) {
 			switch n {
 			case 0:
-				return calls(use("c1", "start_task", `{"kind":"analyze","text":"看看代码"}`)), nil
+				return calls(use("c1", "start_task", `{"text":"看看代码"}`)), nil
 			case 1:
 				stopOld()
 				return port.LLMResponse{}, errHang
 			case 2:
-				return calls(use("c2", "start_task", `{"kind":"analyze","text":"再来一个"}`)), nil
+				return calls(use("c2", "start_task", `{"text":"再来一个"}`)), nil
 			}
 			return answer("请核对卡片", 100), nil
 		}}
@@ -389,7 +389,7 @@ func TestATaskStartedBeforeItsAnswerWentOutGetsItsCardWhenTheAnswerIsResent(t *t
 		store := &taskStore{}
 		llm := &fakeLLM{respond: func(n int, _ port.LLMRequest) (port.LLMResponse, error) {
 			if n == 0 {
-				return calls(use("c1", "start_task", `{"kind":"analyze","text":"看看代码"}`)), nil
+				return calls(use("c1", "start_task", `{"text":"看看代码"}`)), nil
 			}
 			return answer("请核对卡片", 100), nil
 		}}

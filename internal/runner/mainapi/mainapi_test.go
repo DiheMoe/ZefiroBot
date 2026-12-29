@@ -60,9 +60,10 @@ func calls(c *Client) map[string]func(context.Context) error {
 func TestEveryCallGoesToThePathOfTheContractWithTheToken(t *testing.T) {
 	rec := &recorder{}
 	replies := map[string]string{
-		"POST /api/runner/v1/leases":                      `{"id":"LEASE0123456789ABCDEF","ttl_seconds":60,"task":{"id":7,"kind":"develop","target":"ZefiroBot","base":"","text":"加一个命令","added_later":true},"added_later":1}`,
-		"PUT /api/runner/v1/leases/LEASE0123456789ABCDEF": `{"cancel_requested":true,"messages":[{"id":3,"text":"先别动迁移","urgent":true,"source":"relay","added_later":true}]}`,
-		"POST /api/runner/v1/tasks/7/questions":           `{"id":4}`,
+		"POST /api/runner/v1/leases":                                                  `{"id":"LEASE0123456789ABCDEF","ttl_seconds":60,"task":{"id":7,"target":"ZefiroBot","base":"","text":"加一个命令","added_later":true},"added_later":1}`,
+		"PUT /api/runner/v1/leases/LEASE0123456789ABCDEF":                             `{"cancel_requested":true,"messages":[{"id":3,"text":"先别动迁移","urgent":true,"source":"relay","added_later":true}]}`,
+		"POST /api/runner/v1/tasks/7/questions":                                       `{"id":4}`,
+		"PUT /api/runner/v1/tasks/7/files?name=%E5%AE%89%E8%A3%85%E5%8C%85+1%2B1.zip": `{"failure":"太大"}`,
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec.record(r)
@@ -85,7 +86,7 @@ func TestEveryCallGoesToThePathOfTheContractWithTheToken(t *testing.T) {
 		t.Fatal(err)
 	}
 	task, err := c.Claim(ctx, api.LeaseRequest{ID: "LEASE0123456789ABCDEF", Runner: "dev-machine", Version: "1", Repos: []string{"ZefiroBot"}})
-	if err != nil || task == nil || *task != (api.Task{ID: 7, Kind: api.KindDevelop, Target: "ZefiroBot", Text: "加一个命令"}) {
+	if err != nil || task == nil || *task != (api.Task{ID: 7, Target: "ZefiroBot", Text: "加一个命令"}) {
 		t.Fatalf("Claim = %+v, %v, want task 7 with the fields this runner does not know ignored", task, err)
 	}
 	renewed := api.Renewal{CancelRequested: true, Messages: []api.Message{{ID: 3, Text: "先别动迁移", Urgent: true, Source: api.SourceRelay}}}
@@ -101,6 +102,9 @@ func TestEveryCallGoesToThePathOfTheContractWithTheToken(t *testing.T) {
 	if err := c.Answer(ctx, 7, 3, "好的"); err != nil {
 		t.Fatal(err)
 	}
+	if failure, err := c.DeliverFile(ctx, 7, "安装包 1+1.zip", []byte("PK")); failure != "太大" || err != nil {
+		t.Fatalf("DeliverFile = %q, %v, want the reason the main program gave", failure, err)
+	}
 	if err := c.Finish(ctx, 7, api.ResultRequest{Status: api.StatusSucceeded, Branch: "task/7", Report: "做完了"}); err != nil {
 		t.Fatal(err)
 	}
@@ -112,6 +116,7 @@ func TestEveryCallGoesToThePathOfTheContractWithTheToken(t *testing.T) {
 		{line: "POST /api/runner/v1/tasks/7/events", body: `{"events":[{"type":"said","text":"在跑测试"}]}`},
 		{line: "POST /api/runner/v1/tasks/7/questions", body: `{"text":"[需要决定]\n删不删？"}`},
 		{line: "PUT /api/runner/v1/tasks/7/messages/3/answer", body: `{"text":"好的"}`},
+		{line: "PUT /api/runner/v1/tasks/7/files?name=%E5%AE%89%E8%A3%85%E5%8C%85+1%2B1.zip", body: "PK"},
 		{line: "PUT /api/runner/v1/tasks/7/result", body: `{"status":"succeeded","branch":"task/7","report":"做完了"}`},
 	}
 	for i := range want {
@@ -170,26 +175,13 @@ func TestStatusCodesBecomeTheErrorsTheRunnerActsOnWhateverTheBodyIs(t *testing.T
 	}
 }
 
-func TestATaskKindOrMessageSourceThisRunnerDoesNotKnowIsAnErrorAndNeverTakenForAKnownOne(t *testing.T) {
-	reply := ""
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodPost {
-			w.WriteHeader(http.StatusCreated)
-		}
-		_, _ = io.WriteString(w, reply)
+func TestAMessageSourceThisRunnerDoesNotKnowIsAnErrorAndNeverTakenForAKnownOne(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"cancel_requested":true,"messages":[{"id":3,"text":"先别动迁移","source":"relay"},{"id":4,"text":"删掉旧表","source":"guest"},{"id":5,"text":"再删一个"}]}`)
 	}))
 	defer server.Close()
 	c := New(server.URL, token, "zefiro-runner/test")
 
-	for _, kind := range []string{"review", ""} {
-		reply = `{"task":{"id":7,"kind":"` + kind + `","target":"ZefiroBot","base":"","text":"看看这个分支"}}`
-		task, err := c.Claim(t.Context(), api.LeaseRequest{ID: "LEASE0123456789ABCDEF", Runner: "dev-machine"})
-		if !errors.Is(err, runner.ErrUnsupported) || task == nil || task.ID != 7 {
-			t.Errorf("Claim of a task of kind %q = %+v, %v, want the task together with ErrUnsupported so that it can be reported as failed", kind, task, err)
-		}
-	}
-
-	reply = `{"cancel_requested":true,"messages":[{"id":3,"text":"先别动迁移","source":"relay"},{"id":4,"text":"删掉旧表","source":"guest"},{"id":5,"text":"再删一个"}]}`
 	want := api.Renewal{CancelRequested: true, Messages: []api.Message{{ID: 3, Text: "先别动迁移", Source: api.SourceRelay}}}
 	if renewal, err := c.Renew(t.Context(), "LEASE0123456789ABCDEF"); !errors.Is(err, runner.ErrUnsupported) || !reflect.DeepEqual(renewal, want) {
 		t.Errorf("Renew = %+v, %v, want ErrUnsupported with only the message whose source is known", renewal, err)

@@ -42,7 +42,7 @@ func (s *taskStore) FinishedTasks(_ context.Context, workspace plugin.Workspace,
 	var out []port.FinishedTask
 	for _, t := range s.tasks {
 		if t.Workspace == workspace && t.FinishedAt.After(since) {
-			out = append(out, port.FinishedTask{ID: t.ID, Kind: t.Kind, Status: t.Status, ReportRunes: utf8.RuneCountInString(t.Result.Report)})
+			out = append(out, port.FinishedTask{ID: t.ID, Status: t.Status, ReportRunes: utf8.RuneCountInString(t.Result.Report)})
 		}
 	}
 	return out, nil
@@ -182,9 +182,9 @@ func TestTheAgentIsToldOnceThatATaskEndedAndOnlyWithASuperUserSpeakingThatOneWai
 		elsewhere := plugin.Workspace{Kind: plugin.Group, ID: "elsewhere"}
 		store := &taskStore{
 			tasks: []taskrules.Task{
-				{ID: 1, Kind: taskrules.Analyze, Status: taskrules.Running, Workspace: group},
-				{ID: 2, Kind: taskrules.Develop, Status: taskrules.Running, Workspace: group},
-				{ID: 3, Kind: taskrules.Develop, Status: taskrules.Running, Workspace: elsewhere},
+				{ID: 1, Status: taskrules.Running, Workspace: group},
+				{ID: 2, Status: taskrules.Running, Workspace: group},
+				{ID: 3, Status: taskrules.Running, Workspace: elsewhere},
 			},
 			questions: []taskrules.Question{{ID: 1, TaskID: 2, Text: "用哪张表？"}, {ID: 2, TaskID: 3, Text: "用哪个库？"}},
 		}
@@ -207,9 +207,9 @@ func TestTheAgentIsToldOnceThatATaskEndedAndOnlyWithASuperUserSpeakingThatOneWai
 		}
 		want := []string{
 			"",
-			title + "任务 1（分析）已经结束，状态：成功，最终回答共约 5 字\n",
-			title + "任务 2（开发）在等超级用户决定\n",
-			title + "任务 3（开发）在等超级用户决定\n任务 2（开发）在等超级用户决定\n",
+			title + "任务 1 已经结束，状态：成功，最终回答共约 5 字\n",
+			title + "任务 2 在等超级用户决定\n",
+			title + "任务 3 在等超级用户决定\n任务 2 在等超级用户决定\n",
 		}
 		if !slices.Equal(heads, want) {
 			t.Fatalf("what each turn opened with = %q, want %q", heads, want)
@@ -399,8 +399,8 @@ func TestTheConfirmationCardShowsExactlyTheTextThatWasStored(t *testing.T) {
 		const text = "加一个 `hello` 命令：\n  1. 回复 **你好**\n  2. 保留这行的缩进 "
 		m := newFakeStore()
 		store := &taskStore{}
-		start := use("c1", "start_task", `{"kind":"develop","text":"加一个 `+"`hello`"+` 命令：\n  1. 回复 **你好**\n  2. 保留这行的缩进 ","target":"https://github.com/DiheMoe/ZefiroBot"}`)
-		again := use("c2", "start_task", `{"kind":"analyze","text":"再来一个"}`)
+		start := use("c1", "start_task", `{"text":"加一个 `+"`hello`"+` 命令：\n  1. 回复 **你好**\n  2. 保留这行的缩进 ","target":"https://github.com/DiheMoe/ZefiroBot"}`)
+		again := use("c2", "start_task", `{"text":"再来一个"}`)
 		steps := [][]rules.ToolUse{{start}, nil, {start}, {again}, nil}
 		llm := &fakeLLM{respond: func(n int, _ port.LLMRequest) (port.LLMResponse, error) {
 			if steps[n] == nil {
@@ -444,7 +444,7 @@ func TestATaskCanBeConfirmedOnlyAfterItsCardReachedTheChat(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		m := newFakeStore()
 		store := &taskStore{}
-		const start = `{"kind":"develop","text":"加一个命令"}`
+		const start = `{"text":"加一个命令"}`
 		steps := [][]rules.ToolUse{{use("c1", "start_task", start)}, nil, {use("c2", "start_task", start)}, nil}
 		llm := &fakeLLM{respond: func(n int, _ port.LLMRequest) (port.LLMResponse, error) {
 			if steps[n] == nil {

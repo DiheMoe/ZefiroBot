@@ -3,7 +3,6 @@ package runner
 import (
 	"context"
 	"errors"
-	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -105,42 +104,10 @@ func TestAClaimWhoseAnswerWasLostIsRepeatedWithTheSameLeaseID(t *testing.T) {
 	})
 }
 
-func TestATaskOfAKindThisRunnerDoesNotKnowIsReportedFailedAtOnceAndNeitherRunNorClaimedAgain(t *testing.T) {
-	synctest.Test(t, func(t *testing.T) {
-		h := newHarness(t)
-		review := api.Task{ID: 7, Kind: "review", Target: "ZefiroBot", Text: "看看这个分支"}
-		h.api.claims = []claimReply{{task: &review, err: ErrUnsupported}}
-		ctx, stop := context.WithCancel(t.Context())
-		stopped := h.serve(ctx)
-		synctest.Wait()
-
-		h.api.set(func(a *fakeAPI) {
-			want := []api.ResultRequest{{Status: api.StatusFailed, Failures: []api.Failure{{Kind: api.FailureUnknownKind}}}}
-			if !reflect.DeepEqual(a.results, want) {
-				t.Errorf("results right after the claim = %+v, want %+v", a.results, want)
-			}
-		})
-		if calls := h.api.journal.sandbox(); slices.ContainsFunc(calls, func(call string) bool { return strings.HasPrefix(call, "create ") }) {
-			t.Errorf("sandbox calls = %q, want no sandbox for a task whose deliverable the runner does not know", calls)
-		}
-		time.Sleep(pollEvery)
-		synctest.Wait()
-		h.api.set(func(a *fakeAPI) {
-			if len(a.claimed) != 2 || a.claimed[0].ID == a.claimed[1].ID {
-				t.Errorf("claims = %+v, want the next one to ask for another task under a fresh lease id", a.claimed)
-			}
-		})
-		stop()
-		if err := <-stopped; err != nil {
-			t.Fatal(err)
-		}
-	})
-}
-
 func TestTheRunnerOnlyReportsInWhileItIsFullOrPausedForQuota(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		h := newHarness(t)
-		second, third := api.Task{ID: 8, Kind: api.KindAnalyze, Text: "分析一下"}, api.Task{ID: 9, Kind: api.KindAnalyze, Text: "再分析一下"}
+		second, third := api.Task{ID: 8, Text: "分析一下"}, api.Task{ID: 9, Text: "再分析一下"}
 		h.api.claims = []claimReply{{task: &develop}, {task: &second}, {task: &third}}
 		ctx, stop := context.WithCancel(t.Context())
 		stopped := h.serve(ctx)

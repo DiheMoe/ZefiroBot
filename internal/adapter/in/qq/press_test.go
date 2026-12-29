@@ -21,7 +21,7 @@ import (
 func TestAPluginButtonPressReachesItsPluginAndTaskButtonsStillWork(t *testing.T) {
 	now := time.Now()
 	tasks := &memoryTasks{tasks: map[int64]taskrules.Task{
-		7: {ID: 7, Kind: taskrules.Develop, Status: taskrules.Pending, RequesterID: "root", CreatedAt: now, CardShownAt: now},
+		7: {ID: 7, Status: taskrules.Pending, RequesterID: "root", CreatedAt: now, CardShownAt: now},
 	}}
 	taskSvc := task.New(task.Deps{Tasks: tasks, SuperUsers: []string{"root"}, Logger: slog.New(slog.DiscardHandler)})
 	var presses []plugin.Press

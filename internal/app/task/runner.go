@@ -48,13 +48,18 @@ func (s *Service) see(ctx context.Context, runner rules.Runner) (time.Time, erro
 
 // leaseID 由 Runner 生成。
 // Runner 没收到响应时用同一个 leaseID 再领，得到的还是上一次领到的任务。
-func (s *Service) Claim(ctx context.Context, runner rules.Runner, leaseID string) (rules.Task, bool, error) {
+// previous 是 t 接着做的任务，没有时是零值。
+func (s *Service) Claim(ctx context.Context, runner rules.Runner, leaseID string) (t, previous rules.Task, ok bool, err error) {
 	now, err := s.see(ctx, runner)
 	if err != nil {
-		return rules.Task{}, false, err
+		return rules.Task{}, rules.Task{}, false, err
 	}
 	lease := rules.Lease{ID: leaseID, RunnerID: runner.ID, ExpiresAt: now.Add(rules.LeaseTTL)}
-	return s.d.RunnerTasks.ClaimTask(ctx, lease, func(t rules.Task) (rules.Task, bool) { return t.Claim(runner.Repos, now) })
+	t, ok, err = s.d.RunnerTasks.ClaimTask(ctx, lease, func(t rules.Task) (rules.Task, bool) { return t.Claim(runner.Repos, now) })
+	if err == nil && ok && t.BasedOn != 0 {
+		previous, err = s.d.Tasks.Task(ctx, t.BasedOn)
+	}
+	return t, previous, ok, err
 }
 
 // 租约有没有失效只看任务的状态，不看时间。

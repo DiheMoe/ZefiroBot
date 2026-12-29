@@ -17,22 +17,19 @@ func TestWorkThatCannotBeSavedStaysInTheOutputDirectoryAndTheTaskFails(t *testin
 	lost := errors.New("磁盘满了")
 	tests := []struct {
 		name    string
-		kind    string
 		prepare func(*fakeSandbox)
 		want    api.ResultRequest
-		kept    bool
 	}{
-		{"commits that cannot be read", api.KindDevelop, func(b *fakeSandbox) { b.commitsErr = lost }, api.ResultRequest{Status: api.StatusFailed, Failures: []api.Failure{{Kind: api.FailureCommitsNotStored, Path: "tasks/7/out"}}}, true},
-		{"commits that cannot be stored", api.KindDevelop, func(b *fakeSandbox) {
+		{"commits that cannot be read", func(b *fakeSandbox) { b.commitsErr = lost }, api.ResultRequest{Status: api.StatusFailed, Failures: []api.Failure{{Kind: api.FailureCommitsNotStored, Path: "tasks/7/out"}}}},
+		{"commits that cannot be stored", func(b *fakeSandbox) {
 			b.commits, b.storeErr = &Commits{Titles: []string{"feat: 加一个命令"}}, lost
-		}, api.ResultRequest{Status: api.StatusFailed, Failures: []api.Failure{{Kind: api.FailureCommitsNotStored, Path: "tasks/7/out"}}, Commits: []string{"feat: 加一个命令"}}, true},
-		{"a patch that cannot be saved", api.KindDevelop, func(b *fakeSandbox) { b.patchErr = lost }, api.ResultRequest{Status: api.StatusFailed, Failures: []api.Failure{{Kind: api.FailurePatchNotSaved, Path: "tasks/7/out"}}}, true},
-		{"commits of an analysis, which are only named", api.KindAnalyze, func(b *fakeSandbox) { b.commits, b.storeErr = &Commits{Titles: []string{"feat: 顺手改了"}}, lost }, api.ResultRequest{Status: api.StatusSucceeded, Commits: []string{"feat: 顺手改了"}}, false},
+		}, api.ResultRequest{Status: api.StatusFailed, Failures: []api.Failure{{Kind: api.FailureCommitsNotStored, Path: "tasks/7/out"}}, Commits: []string{"feat: 加一个命令"}}},
+		{"a patch that cannot be saved", func(b *fakeSandbox) { b.patchErr = lost }, api.ResultRequest{Status: api.StatusFailed, Failures: []api.Failure{{Kind: api.FailurePatchNotSaved, Path: "tasks/7/out"}}}},
 	}
 	for _, tt := range tests {
 		synctest.Test(t, func(t *testing.T) {
 			h := newHarness(t)
-			sandbox := h.start(t.Context(), api.Task{ID: 7, Kind: tt.kind, Target: "ZefiroBot", Text: "加一个命令"})
+			sandbox := h.start(t.Context(), api.Task{ID: 7, Target: "ZefiroBot", Text: "加一个命令"})
 			sandbox.emit(inputRead(inputText(t, sandbox.nextInput(t))), turnEnded("做完了"))
 			sandbox.awaitStdinClosed(t)
 			tt.prepare(sandbox)
@@ -43,8 +40,8 @@ func TestWorkThatCannotBeSavedStaysInTheOutputDirectoryAndTheTaskFails(t *testin
 			if len(h.api.results) != 1 || !reflect.DeepEqual(h.api.results[0], tt.want) {
 				t.Errorf("%s: results = %+v\nwant one %+v", tt.name, h.api.results, tt.want)
 			}
-			if _, err := os.Stat(h.out(7)); (err == nil) != tt.kept {
-				t.Errorf("%s: output directory: %v, want it kept = %v", tt.name, err, tt.kept)
+			if _, err := os.Stat(h.out(7)); err != nil {
+				t.Errorf("%s: output directory: %v, want it kept", tt.name, err)
 			}
 		})
 	}
@@ -131,8 +128,8 @@ func TestAnOutputDirectoryWithASubdirectoryTheAgentLockedIsStillRemoved(t *testi
 
 func TestATaskWhoseTargetCouldReachOutsideTheDataDirectoryFailsBeforeASandboxIsCreated(t *testing.T) {
 	for _, task := range []api.Task{
-		{ID: 7, Kind: api.KindDevelop, Target: "../escape", Base: "task/1", Text: "接着做"},
-		{ID: 7, Kind: api.KindDevelop, Target: "https://github.com/a/../../b", Text: "克隆一下"},
+		{ID: 7, Target: "../escape", Base: "task/1", Text: "接着做"},
+		{ID: 7, Target: "https://github.com/a/../../b", Text: "克隆一下"},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			h := newHarness(t)
@@ -168,7 +165,7 @@ func TestTheEndOfStderrNeverHoldsPartOfTheToken(t *testing.T) {
 	}
 }
 
-func TestAWebsiteTaskSucceedsOnlyWhenItsWebsiteIsPublished(t *testing.T) {
+func TestATaskWithAWebsiteSucceedsOnlyWhenItIsPublished(t *testing.T) {
 	gateway := errors.New("bad gateway")
 	for _, tt := range []struct {
 		name      string
@@ -180,15 +177,12 @@ func TestAWebsiteTaskSucceedsOnlyWhenItsWebsiteIsPublished(t *testing.T) {
 	}{
 		{"published after the main program restarted", func(a *fakeAPI) { a.siteErrs = []error{gateway, gateway} }, Finished, api.StatusSucceeded, "", 1},
 		{"refused for a reason the user has to know", func(a *fakeAPI) { a.siteFailure = "key 无效" }, Finished, api.StatusFailed, "key 无效", 1},
-		{"the main program never answers", func(a *fakeAPI) { a.siteErrs = slices.Repeat([]error{gateway}, 1000) }, Finished, api.StatusFailed, "多次重试后主程序或网页托管服务仍不可用", 0},
+		{"the main program never answers", func(a *fakeAPI) { a.siteErrs = slices.Repeat([]error{gateway}, 1000) }, Finished, api.StatusFailed, "多次重试后仍未成功", 0},
 		{"the coding agent failed", func(*fakeAPI) {}, AgentFailed, api.StatusFailed, "", 0},
 	} {
 		synctest.Test(t, func(t *testing.T) {
 			h := newHarness(t)
-			sandbox := h.start(t.Context(), api.Task{ID: 7, Kind: api.KindWebsite, Text: "做一个网页"})
-			if len(sandbox.spec.References) != 0 {
-				t.Errorf("%s: the sandbox sees %v, want no other repository", tt.name, sandbox.spec.References)
-			}
+			sandbox := h.start(t.Context(), api.Task{ID: 7, Text: "做一个网页"})
 			sandbox.emit(inputRead(inputText(t, sandbox.nextInput(t))), turnEnded("做完了"))
 			sandbox.awaitStdinClosed(t)
 			sandbox.commits, sandbox.site, sandbox.source = &Commits{Titles: []string{"feat: 网页"}}, []byte("site"), []byte("source")
@@ -210,4 +204,42 @@ func TestAWebsiteTaskSucceedsOnlyWhenItsWebsiteIsPublished(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestOnlyATaskWithoutARepositoryHandsInItsSourceWithItsWebsite(t *testing.T) {
+	for target, want := range map[string]string{"": "source", "ZefiroBot": ""} {
+		synctest.Test(t, func(t *testing.T) {
+			h := newHarness(t)
+			sandbox := h.start(t.Context(), api.Task{ID: 7, Target: target, Text: "做一个网页"})
+			sandbox.emit(inputRead(inputText(t, sandbox.nextInput(t))), turnEnded("做完了"))
+			sandbox.awaitStdinClosed(t)
+			sandbox.site, sandbox.source = []byte("site"), []byte("source")
+			sandbox.end(Finished)
+			h.wait()
+
+			if got := string(h.api.website.Source); h.api.published != 1 || got != want {
+				t.Errorf("target %q: published %d times with source %q, want once with %q", target, h.api.published, got, want)
+			}
+		})
+	}
+}
+
+func TestAFileThatCannotBeDeliveredFailsTheTaskWithoutHoldingBackTheOthers(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		h := newHarness(t)
+		sandbox := h.start(t.Context(), develop)
+		sandbox.emit(inputRead(inputText(t, sandbox.nextInput(t))), turnEnded("做完了"))
+		sandbox.awaitStdinClosed(t)
+		sandbox.files = map[string][]byte{"a.zip": nil, "b.zip": []byte("b")}
+		sandbox.end(Finished)
+		h.wait()
+
+		want := []api.Failure{{Kind: api.FailureNotDelivered, Detail: "a.zip：读不出来"}}
+		if len(h.api.results) != 1 || h.api.results[0].Status != api.StatusFailed || !reflect.DeepEqual(h.api.results[0].Failures, want) {
+			t.Errorf("results = %+v, want the task failed with %+v", h.api.results, want)
+		}
+		if !reflect.DeepEqual(h.api.files, []string{"b.zip"}) {
+			t.Errorf("delivered = %q, want the other file", h.api.files)
+		}
+	})
 }

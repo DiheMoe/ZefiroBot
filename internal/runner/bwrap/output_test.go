@@ -108,3 +108,26 @@ func TestAPatchThatCannotBeSavedIsAnErrorAndLeavesBothPlacesAsTheyWere(t *testin
 		}
 	}
 }
+
+func TestDeliveredFilesAreNotReadThroughALinkOutOfTheWorkspace(t *testing.T) {
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secret"), []byte("secret"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for name, prepare := range map[string]func(workspace string) error{
+		"the file is a link": func(workspace string) error {
+			return errors.Join(os.Mkdir(filepath.Join(workspace, "files"), 0o755), os.Symlink(filepath.Join(outside, "secret"), filepath.Join(workspace, "files", "secret")))
+		},
+		"the directory is a link": func(workspace string) error {
+			return os.Symlink(outside, filepath.Join(workspace, "files"))
+		},
+	} {
+		b := &sandbox{spec: runner.SandboxSpec{WorkDir: t.TempDir()}}
+		if err := prepare(b.spec.WorkDir); err != nil {
+			t.Fatal(err)
+		}
+		if data, err := b.File("secret"); err == nil {
+			t.Errorf("%s: File = %q, want an error", name, data)
+		}
+	}
+}

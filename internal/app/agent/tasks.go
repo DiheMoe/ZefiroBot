@@ -29,7 +29,8 @@ const (
 )
 
 var taskTextParam = fmt.Sprintf(`交给编码代理的任务原文，最长 %d 字，原样显示在确认卡片上。编码代理看不到聊天，你也没读过仓库，所以只写它从仓库里查不到的东西。
-按需要写：目标；背景，即用户为什么要、已经知道和排除了什么；问题清单，分析任务列出 3 到 7 个要逐条回答的问题；范围和限制；交付和完成标准；不做的事。
+按需要写：目标；背景，即用户为什么要、已经知道和排除了什么；要分析时列出 3 到 7 个要逐条回答的问题；范围和限制；完成标准；不做的事。
+最后写明交付什么：代码提交、网页、文件（例如程序、安装包和 PDF），还是只要报告。用户说部署时写交付网页。网页和文件由程序变成公开的链接，不要让编码代理去发布。
 不要编造文件名和函数名，用户的猜测写成要核实的问题。`, taskrules.TextLimit)
 
 // 任务的工具只看超级用户有没有对 Agent 说话，不看 call.Authority，否则群里有别人说话时，他自己也查不了、改不了任务。
@@ -38,12 +39,11 @@ func (l *loop) taskTools() []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        rules.StartTaskTool,
-			Description: "把改代码仓库、分析仓库代码或者做网页的工作交给沙箱里的编码代理。只在超级用户明确要求时调用，别人提出时告诉他要超级用户来说。只是写或者解释一段代码时直接回答。说不出用户最可能要的结果时先问他，说得出就直接发起，把你的理解写进任务原文。超级用户确认以后才开始。",
+			Description: "把要写代码、运行程序或者读仓库才能做的工作交给沙箱里的编码代理，例如改代码、分析仓库、做网页、做程序、部署以前的任务做好的网页。一个任务可以同时交付几样东西。只在超级用户明确要求时调用，别人提出时告诉他要超级用户来说。只是写或者解释一段代码时直接回答。说不出用户最可能要的结果时先问他，说得出就直接发起，把你的理解写进任务原文。超级用户确认以后才开始。一个文件就写得完、不用共用数据的网页用 deploy_website。",
 			Params: []plugin.Param{
-				{Name: "kind", Description: "develop 改代码，analyze 只读代码、写报告，website 做网页，能用 React 之类的框架，也能存打开网页的人共用的数据，例如共享清单和投票。编码代理只交付，由程序发布，原文里不要写部署和给链接。不用共用数据、一个文件就写得完的网页用 deploy_website。", Type: plugin.ParamString, Enum: []string{string(taskrules.Develop), string(taskrules.Analyze), string(taskrules.Website)}, Required: true},
 				{Name: "text", Description: taskTextParam, Type: plugin.ParamString, Required: true},
-				{Name: "target", Description: "目标仓库，已登记的写名字，用 task_status 查看，别的写 https:// 开头的地址。做网页、不涉及仓库或者写了 based_on 时不写。", Type: plugin.ParamString},
-				{Name: "based_on", Description: "接着做的开发或者网页任务的任务号，它必须有结果分支。新任务从那个分支开始，沿用它的目标。改网页任务做的网页时要写，链接不变。", Type: plugin.ParamInteger},
+				{Name: "target", Description: "目标仓库，已登记的写名字，用 task_status 查看，别的写 https:// 开头的地址。不涉及仓库或者写了 based_on 时不写。", Type: plugin.ParamString},
+				{Name: "based_on", Description: "接着做哪个已经结束的任务。新任务沿用它的仓库，从它的提交开始，也能看到它的工作目录和最终回答，再次发布网页时链接不变。", Type: plugin.ParamInteger},
 			},
 			Permission: plugin.SuperUserOnly,
 			Run:        l.asTaskSuperUser(l.startTask),
@@ -132,7 +132,6 @@ func (t *turn) pendingCard() *taskrules.Task {
 
 func (l *loop) startTask(ctx context.Context, call plugin.ToolCall, su *task.SuperUser) (plugin.ToolReply, error) {
 	var args struct {
-		Kind    string `json:"kind"`
 		Text    string `json:"text"`
 		Target  string `json:"target"`
 		BasedOn int64  `json:"based_on"`
@@ -145,7 +144,6 @@ func (l *loop) startTask(ctx context.Context, call plugin.ToolCall, su *task.Sup
 	}
 	started, err := su.Start(ctx, task.StartRequest{
 		Workspace: call.Workspace,
-		Kind:      taskrules.Kind(args.Kind),
 		Text:      args.Text,
 		Target:    args.Target,
 		BasedOn:   args.BasedOn,
@@ -332,17 +330,20 @@ func (s *Service) taskUpdates(ctx context.Context, workspace plugin.Workspace, s
 	}
 	var lines []string
 	for _, t := range u.Finished {
-		line := fmt.Sprintf("任务 %d（%s）已经结束，状态：%s", t.ID, t.Kind.Label(), t.Status.Label())
+		line := fmt.Sprintf("任务 %d 已经结束，状态：%s", t.ID, t.Status.Label())
 		if t.ReportRunes > 0 {
 			line += fmt.Sprintf("，最终回答共约 %d 字", t.ReportRunes)
 		}
 		if t.WebsiteURL != "" {
 			line += "，网页：" + t.WebsiteURL
 		}
+		if t.Files > 0 {
+			line += fmt.Sprintf("，交付了 %d 个文件，链接用 task_status 查", t.Files)
+		}
 		lines = append(lines, line)
 	}
 	for _, t := range u.Waiting {
-		lines = append(lines, fmt.Sprintf("任务 %d（%s）在等超级用户决定", t.ID, t.Kind.Label()))
+		lines = append(lines, fmt.Sprintf("任务 %d 在等超级用户决定", t.ID))
 	}
 	return lines, nil
 }
@@ -384,7 +385,7 @@ func writeOverviewTask(b *strings.Builder, t taskrules.Task, questions map[int64
 	if waiting {
 		status = waitingLabel
 	}
-	fmt.Fprintf(b, "\n任务 %d｜%s｜%s｜%s｜%s前发起", t.ID, t.Kind.Label(), t.TargetLabel(), status, taskrules.FormatDuration(now.Sub(t.CreatedAt)))
+	fmt.Fprintf(b, "\n任务 %d｜%s｜%s｜%s前发起", t.ID, t.TargetLabel(), status, taskrules.FormatDuration(now.Sub(t.CreatedAt)))
 	if waiting {
 		b.WriteString("\n  编码代理的问题，开头是：\n  " + strings.ReplaceAll(questionPreview(q.Text), "\n", "\n  "))
 	}
@@ -410,7 +411,7 @@ var todoLabels = map[taskrules.TodoState]string{
 
 func statusText(t taskrules.Task, messages []taskrules.Message, question taskrules.Question, now time.Time) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "任务 %d｜%s｜目标：%s｜基准分支：%s\n状态：%s", t.ID, t.Kind.Label(), t.TargetLabel(), t.BaseLabel(), t.Status.Label())
+	fmt.Fprintf(&b, "任务 %d｜目标：%s｜%s\n状态：%s", t.ID, t.TargetLabel(), t.StartLabel(), t.Status.Label())
 	switch {
 	case t.Status == taskrules.Running:
 		fmt.Fprintf(&b, "，已经跑了 %s", taskrules.FormatDuration(t.Elapsed(now)))
@@ -430,8 +431,17 @@ func statusText(t taskrules.Task, messages []taskrules.Message, question taskrul
 	if reason := r.FailureText(); reason != "" {
 		b.WriteString("\n原因：" + reason)
 	}
-	if cost, turns := t.Cost(), t.Turns(); cost > 0 || turns > 0 {
-		fmt.Fprintf(&b, "\n费用 %s，共 %d 轮", cost, turns)
+	if cost := t.Cost(); cost > 0 {
+		fmt.Fprintf(&b, "\n费用 %s", cost)
+	}
+	if turns := t.Turns(); turns > 0 {
+		fmt.Fprintf(&b, "\n共 %d 轮", turns)
+	}
+	if url := t.PublishedURL(); url != "" {
+		b.WriteString("\n网页：" + url)
+	}
+	for _, f := range t.Files {
+		fmt.Fprintf(&b, "\n文件 %s：%s", f.Name, f.URL)
 	}
 	if r.Branch != "" {
 		b.WriteString("\n分支：" + r.Branch)
@@ -448,9 +458,6 @@ func statusText(t taskrules.Task, messages []taskrules.Message, question taskrul
 	}
 	if r.PatchPath != "" {
 		b.WriteString("\n有未提交的改动，补丁位于 Runner 数据目录的 " + r.PatchPath)
-	}
-	if t.ChangedCodeInAnalysis() {
-		b.WriteString("\n分析任务不应修改代码，但编码代理留下了改动")
 	}
 	if len(p.Calls) > 0 {
 		b.WriteString("\n最近的工具调用，从早到晚：")

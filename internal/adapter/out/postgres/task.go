@@ -28,9 +28,9 @@ func NewTasks(pool *pgxpool.Pool) *Tasks {
 
 func (s *Tasks) AddTask(ctx context.Context, t task.Task) (task.Task, error) {
 	id, err := s.q.InsertTask(ctx, query.InsertTaskParams{
-		Kind:          string(t.Kind),
 		Target:        t.Target,
 		Base:          t.Base,
+		BasedOn:       t.BasedOn,
 		Text:          t.Text,
 		WorkspaceKind: string(t.Workspace.Kind),
 		WorkspaceID:   t.Workspace.ID,
@@ -68,7 +68,6 @@ func (s *Tasks) RecentTasks(ctx context.Context, before int64, limit int) ([]tas
 		}
 		tasks[i] = task.Task{
 			ID:              r.ID,
-			Kind:            task.Kind(r.Kind),
 			Target:          r.Target,
 			Text:            r.Text,
 			Status:          task.Status(r.Status),
@@ -94,8 +93,8 @@ func (s *Tasks) FinishedTasks(ctx context.Context, workspace plugin.Workspace, s
 	}
 	tasks := make([]port.FinishedTask, len(rows))
 	for i, r := range rows {
-		t := task.Task{Kind: task.Kind(r.Kind), Status: task.Status(r.Status), WebsiteURL: r.WebsiteUrl}
-		tasks[i] = port.FinishedTask{ID: r.ID, Kind: t.Kind, Status: t.Status, ReportRunes: int(r.ReportRunes), WebsiteURL: t.PublishedURL()}
+		t := task.Task{WebsiteURL: r.WebsiteUrl, WebsitePublished: r.WebsitePublished}
+		tasks[i] = port.FinishedTask{ID: r.ID, Status: task.Status(r.Status), ReportRunes: int(r.ReportRunes), WebsiteURL: t.PublishedURL(), Files: int(r.Files)}
 	}
 	return tasks, nil
 }
@@ -120,6 +119,10 @@ func (s *Tasks) save(ctx context.Context, t task.Task, readLeaseExpiresAt *time.
 	failures, err := json.Marshal(storedFailuresOf(t.Result.Failures))
 	if err != nil {
 		return false, fmt.Errorf("编码任务的失败原因：%w", err)
+	}
+	files, err := json.Marshal(storedFilesOf(t.Files))
+	if err != nil {
+		return false, fmt.Errorf("编码任务交付的文件：%w", err)
 	}
 	var n int64
 	err = inTx(ctx, s.pool, func(q *query.Queries) error {
@@ -146,6 +149,8 @@ func (s *Tasks) save(ctx context.Context, t task.Task, readLeaseExpiresAt *time.
 			DurationMs:         t.Result.Duration.Milliseconds(),
 			WebsiteID:          t.WebsiteID,
 			WebsiteUrl:         t.WebsiteURL,
+			WebsitePublished:   t.WebsitePublished,
+			Files:              files,
 		})
 		if err != nil || n == 0 || !t.Status.Terminal() {
 			return err
@@ -581,6 +586,31 @@ func failuresOf(data []byte) ([]task.Failure, error) {
 	return failures, nil
 }
 
+type storedFile struct {
+	Name string `json:"name"`
+	URL  string `json:"url"`
+}
+
+func storedFilesOf(files []task.File) []storedFile {
+	stored := make([]storedFile, len(files))
+	for i, f := range files {
+		stored[i] = storedFile(f)
+	}
+	return stored
+}
+
+func filesOf(data []byte) ([]task.File, error) {
+	var stored []storedFile
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return nil, fmt.Errorf("解析任务交付的文件：%w", err)
+	}
+	var files []task.File
+	for _, f := range stored {
+		files = append(files, task.File(f))
+	}
+	return files, nil
+}
+
 func taskOf(r query.GetTaskRow) (task.Task, error) {
 	progress, err := progressOf(r.Progress)
 	if err != nil {
@@ -590,12 +620,16 @@ func taskOf(r query.GetTaskRow) (task.Task, error) {
 	if err != nil {
 		return task.Task{}, fmt.Errorf("读取任务 %d：%w", r.ID, err)
 	}
+	files, err := filesOf(r.Files)
+	if err != nil {
+		return task.Task{}, fmt.Errorf("读取任务 %d：%w", r.ID, err)
+	}
 	return task.Task{
 		ID:              r.ID,
 		Revision:        r.Revision,
-		Kind:            task.Kind(r.Kind),
 		Target:          r.Target,
 		Base:            r.Base,
+		BasedOn:         r.BasedOn,
 		Text:            r.Text,
 		Workspace:       plugin.Workspace{Kind: plugin.WorkspaceKind(r.WorkspaceKind), ID: r.WorkspaceID},
 		RequesterID:     r.OpenID,
@@ -618,8 +652,10 @@ func taskOf(r query.GetTaskRow) (task.Task, error) {
 			Turns:     int(r.Turns),
 			Duration:  time.Duration(r.DurationMs) * time.Millisecond,
 		},
-		WebsiteID:  r.WebsiteID,
-		WebsiteURL: r.WebsiteUrl,
+		Files:            files,
+		WebsiteID:        r.WebsiteID,
+		WebsiteURL:       r.WebsiteUrl,
+		WebsitePublished: r.WebsitePublished,
 	}, nil
 }
 

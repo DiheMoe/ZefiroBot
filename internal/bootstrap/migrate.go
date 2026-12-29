@@ -15,6 +15,7 @@ import (
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/out/objectstore"
 	"github.com/DiheMoe/ZefiroBot/internal/adapter/out/postgres"
 	"github.com/DiheMoe/ZefiroBot/internal/app/agent"
+	agentrules "github.com/DiheMoe/ZefiroBot/internal/domain/agent"
 	"github.com/DiheMoe/ZefiroBot/internal/lib/envvar"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 )
@@ -57,10 +58,10 @@ func runMigrate(base *slog.Logger) error {
 		logger.InfoContext(ctx, "已设置图片的过期规则", "days", agent.ImageRetentionDays)
 		// bucket 可能和别的程序共用，没有启用下载链接时 downloads/ 下的对象不是机器人写的，不能让它们过期。
 		if storage.PublicURL != "" {
-			if err := store.SetExpiryRule(ctx, "zefiro-expiry-downloads", agent.DownloadKeyPrefix, agent.DownloadRetentionDays); err != nil {
+			if err := store.SetExpiryRule(ctx, "zefiro-expiry-downloads", objectstore.DownloadPrefix, agentrules.DownloadRetentionDays); err != nil {
 				return err
 			}
-			logger.InfoContext(ctx, "已设置下载文件的过期规则", "days", agent.DownloadRetentionDays)
+			logger.InfoContext(ctx, "已设置下载文件的过期规则", "days", agentrules.DownloadRetentionDays)
 		}
 	}
 	logger.InfoContext(ctx, "迁移完成")

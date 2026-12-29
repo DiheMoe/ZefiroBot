@@ -40,12 +40,6 @@ var outcomes = map[string]taskrules.Status{
 	api.StatusTimedOut:  taskrules.TimedOut,
 }
 
-var taskKinds = map[taskrules.Kind]string{
-	taskrules.Develop: api.KindDevelop,
-	taskrules.Analyze: api.KindAnalyze,
-	taskrules.Website: api.KindWebsite,
-}
-
 var messageSources = map[taskrules.MessageSource]api.MessageSource{
 	taskrules.SourceRelay: api.SourceRelay,
 	taskrules.SourceUser:  api.SourceUser,
@@ -76,6 +70,7 @@ var failureKinds = map[api.FailureKind]taskrules.FailureKind{
 	api.FailureRunnerRestarted:  taskrules.FailureRunnerRestarted,
 	api.FailureRunnerPanicked:   taskrules.FailureRunnerPanicked,
 	api.FailureNotPublished:     taskrules.FailureNotPublished,
+	api.FailureNotDelivered:     taskrules.FailureNotDelivered,
 	api.FailureMayBeIncomplete:  taskrules.FailureMayBeIncomplete,
 	api.FailurePatchNotSaved:    taskrules.FailurePatchNotSaved,
 	api.FailureCommitsNotStored: taskrules.FailureCommitsNotStored,
@@ -97,6 +92,7 @@ func NewHandler(svc *task.Service, token string, logger *slog.Logger) http.Handl
 	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/messages/{message}/answer", h.answer)
 	mux.HandleFunc("POST "+PathPrefix+"tasks/{task}/questions", h.question)
 	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/website", h.website)
+	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/files", h.file)
 	mux.HandleFunc("PUT "+PathPrefix+"tasks/{task}/result", h.result)
 	return h.authenticated(mux)
 }
@@ -109,8 +105,8 @@ func (h *handler) authenticated(next http.Handler) http.Handler {
 		// 两边先算成一样长的哈希再比较，比较花的时间就和令牌的内容、长度都没有关系。
 		match := subtle.ConstantTimeCompare(sum[:], h.token[:]) == 1
 		timeout := requestTimeout
-		if ok && match && strings.HasSuffix(r.URL.Path, "/website") {
-			timeout = api.WebsiteTimeout
+		if ok && match && (strings.HasSuffix(r.URL.Path, "/website") || strings.HasSuffix(r.URL.Path, "/files")) {
+			timeout = api.DeliveryTimeout
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), timeout)
 		defer cancel()
@@ -146,14 +142,18 @@ func (h *handler) lease(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, errBadRequest)
 		return
 	}
-	t, ok, err := h.svc.Claim(r.Context(), taskrules.Runner{ID: req.Runner, Version: req.Version, Repos: req.Repos}, req.ID)
+	t, previous, ok, err := h.svc.Claim(r.Context(), taskrules.Runner{ID: req.Runner, Version: req.Version, Repos: req.Repos}, req.ID)
 	switch {
 	case err != nil:
 		h.fail(w, r, err)
 	case !ok:
 		w.WriteHeader(http.StatusNoContent)
 	default:
-		respond(w, http.StatusCreated, api.LeaseResponse{Task: &api.Task{ID: t.ID, Kind: taskKinds[t.Kind], Target: t.Target, Base: t.Base, Text: t.Text}})
+		task := &api.Task{ID: t.ID, Target: t.Target, Base: t.Base, Text: t.Text}
+		if previous.ID != 0 {
+			task.Previous = &api.PreviousTask{ID: previous.ID, Text: previous.Text, Report: previous.Result.Report}
+		}
+		respond(w, http.StatusCreated, api.LeaseResponse{Task: task})
 	}
 }
 
@@ -240,7 +240,21 @@ func (h *handler) website(w http.ResponseWriter, r *http.Request) {
 		h.fail(w, r, err)
 		return
 	}
-	respond(w, http.StatusOK, api.WebsiteResponse{Failure: failure})
+	respond(w, http.StatusOK, api.DeliveryResponse{Failure: failure})
+}
+
+func (h *handler) file(w http.ResponseWriter, r *http.Request) {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, api.MaxFileBytes))
+	if err != nil {
+		badBody(w, err)
+		return
+	}
+	failure, err := h.svc.DeliverFile(r.Context(), number(r, "task"), r.URL.Query().Get("name"), data)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	respond(w, http.StatusOK, api.DeliveryResponse{Failure: failure})
 }
 
 func (h *handler) result(w http.ResponseWriter, r *http.Request) {
@@ -312,13 +326,17 @@ func decode(w http.ResponseWriter, r *http.Request, limit int64, v any) bool {
 			return true
 		}
 	}
+	badBody(w, err)
+	return false
+}
+
+func badBody(w http.ResponseWriter, err error) {
 	var tooLarge *http.MaxBytesError
 	if errors.As(err, &tooLarge) {
 		respond(w, http.StatusRequestEntityTooLarge, api.Error{Message: "请求体太大"})
-		return false
+		return
 	}
 	respond(w, http.StatusBadRequest, api.Error{Message: "请求体不符合约定"})
-	return false
 }
 
 func (h *handler) done(w http.ResponseWriter, r *http.Request, err error) {

@@ -81,7 +81,7 @@ func TestUnreportedProgressStaysSmallAndIsOfferedAgainUntilItIsAccepted(t *testi
 
 func TestARelayedMessageIsAnsweredByTheFirstWordsOfTheMainThreadAfterItsReplay(t *testing.T) {
 	tr := newTranscript(fakeAgent{})
-	task, first, second, lost := "任务种类：开发任务\n\n加一个命令", "先别动迁移", "顺便看看 README", "这句话送不到"
+	task, first, second, lost := "任务原文：\n加一个命令", "先别动迁移", "顺便看看 README", "这句话送不到"
 	tr.recordInput(0, task)
 	feed(t, tr, inputRead(task), saying("我先看看代码。"))
 	tr.recordInput(5, first)

@@ -37,10 +37,12 @@ const (
 	MaxSourceBytes = 10 << 20
 	// 两个 zip 在请求体里是 base64，比原来大三分之一。
 	MaxWebsiteBody = 41 << 20
+
+	MaxFileBytes = 50 << 20
 )
 
-// 主程序要等网页上传完，所以 WebsiteRequest 不用上面的 15 秒。
-const WebsiteTimeout = 100 * time.Second
+// 主程序要等网页和文件上传完，所以交付它们的请求不用上面的 15 秒。
+const DeliveryTimeout = 100 * time.Second
 
 const (
 	MaxRepos        = 50
@@ -61,12 +63,6 @@ func ValidName(s string) bool {
 func ValidLeaseID(s string) bool {
 	return leaseIDPattern.MatchString(s)
 }
-
-const (
-	KindDevelop = "develop"
-	KindAnalyze = "analyze"
-	KindWebsite = "website"
-)
 
 const (
 	StatusSucceeded = "succeeded"
@@ -114,13 +110,19 @@ type LeaseResponse struct {
 // Target 为空表示不指定仓库，否则是已登记的仓库名或者 https 地址。
 // Base 为空表示从默认的分支开始，已登记的仓库是 master，没有 master 时用 main，https 地址是远端的默认分支。
 // Base 不为空时是 task/<号>，要从 Runner 为这个目标维护的裸仓库里取。
-// 不指定仓库的开发任务和网页任务的提交也存进一个裸仓库，所以它们同样可以接着做。
+// 不指定仓库的任务的提交也存进一个裸仓库，所以它们同样可以接着做。
 type Task struct {
+	ID       int64         `json:"id"`
+	Target   string        `json:"target"`
+	Base     string        `json:"base"`
+	Text     string        `json:"text"`
+	Previous *PreviousTask `json:"previous,omitempty"`
+}
+
+type PreviousTask struct {
 	ID     int64  `json:"id"`
-	Kind   string `json:"kind"`
-	Target string `json:"target"`
-	Base   string `json:"base"`
 	Text   string `json:"text"`
+	Report string `json:"report"`
 }
 
 // Messages 每次都给出全部没有回答的消息，对编码代理提问的回答不用交回答，所以会一直出现，Runner 要按 ID 去掉重复的。
@@ -197,16 +199,19 @@ type AnswerRequest struct {
 	Text string `json:"text"`
 }
 
-// 做成了的网页任务要在交结果以前交它。
+// 编码代理交付了网页时，要在交结果以前交它。
 // Site 是构建好的网页，index.html 在最外层，Source 是提交过的源代码，两个都是 zip。
+// 只有不指定仓库的任务才带 Source。
 // 没收到响应时可以原样重发，链接不会变。
 type WebsiteRequest struct {
 	Site   []byte `json:"site"`
 	Source []byte `json:"source"`
 }
 
-// Failure 为空表示网页已经发布，否则是没有发布的原因，再发也是同样的结果。
-type WebsiteResponse struct {
+// 网页和文件都这样答复，Failure 为空表示已经发布或者交付，否则是没有成功的原因，再发也是同样的结果。
+// 文件用 PUT tasks/{任务号}/files?name={文件名} 一个一个地交，请求体就是文件的内容，也要在交结果以前交。
+// 重发时同名的文件会换成新的链接。
+type DeliveryResponse struct {
 	Failure string `json:"failure"`
 }
 
@@ -229,7 +234,7 @@ type ResultRequest struct {
 
 // 主程序不认识 Kind 时返回 400。
 // Kind 决定带哪个字段，漏带时用户看到的原因里会显示成 0 或者空的。
-// FailureOutOfMemory 带 MemoryLimit，FailureIdle 和 FailureTooLong 带 LimitMS，FailureNoResult 和 FailureBadExit 带 ExitCode，FailurePatchNotSaved 和 FailureCommitsNotStored 带 Path，FailureDescribed 和 FailureNotPublished 带 Detail。
+// FailureOutOfMemory 带 MemoryLimit，FailureIdle 和 FailureTooLong 带 LimitMS，FailureNoResult 和 FailureBadExit 带 ExitCode，FailurePatchNotSaved 和 FailureCommitsNotStored 带 Path，FailureDescribed、FailureNotPublished 和 FailureNotDelivered 带 Detail。
 // FailureOutOfQuota 带 ResetsAtUnix，单位是秒，不知道额度什么时候恢复时不带。
 type Failure struct {
 	Kind         FailureKind `json:"kind"`
@@ -251,12 +256,13 @@ const (
 	FailureTooLong     FailureKind = "too_long"
 	FailureLeftAsking  FailureKind = "left_asking"
 	// FailureNoResult 是编码代理没有给出结果就退出了，FailureBadExit 是给出了结果、沙箱却没有正常退出。
-	FailureNoResult      FailureKind = "no_result"
-	FailureBadExit       FailureKind = "bad_exit"
-	FailureNoRepo        FailureKind = "no_repo"
-	FailureNoBase        FailureKind = "no_base"
-	FailureBadTarget     FailureKind = "bad_target"
-	FailureBadBase       FailureKind = "bad_base"
+	FailureNoResult  FailureKind = "no_result"
+	FailureBadExit   FailureKind = "bad_exit"
+	FailureNoRepo    FailureKind = "no_repo"
+	FailureNoBase    FailureKind = "no_base"
+	FailureBadTarget FailureKind = "bad_target"
+	FailureBadBase   FailureKind = "bad_base"
+	// FailureUnknownKind 只有 0.3.2 和更早的 Runner 会交来，它们不执行没有种类的任务。
 	FailureUnknownKind   FailureKind = "unknown_kind"
 	FailureDuplicateTask FailureKind = "duplicate_task"
 	FailureNoTaskDir     FailureKind = "no_task_dir"
@@ -270,6 +276,7 @@ const (
 	FailureRunnerRestarted FailureKind = "runner_restarted"
 	FailureRunnerPanicked  FailureKind = "runner_panicked"
 	FailureNotPublished    FailureKind = "not_published"
+	FailureNotDelivered    FailureKind = "not_delivered"
 	// FailureMayBeIncomplete、FailurePatchNotSaved 和 FailureCommitsNotStored 跟在任务自己的原因后面，任务已经取消时也可能有。
 	FailureMayBeIncomplete  FailureKind = "may_be_incomplete"
 	FailurePatchNotSaved    FailureKind = "patch_not_saved"

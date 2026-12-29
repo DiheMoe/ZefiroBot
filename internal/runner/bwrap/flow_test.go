@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -38,6 +39,7 @@ type mainProgram struct {
 	events   []api.Event
 	answers  map[int64]string
 	website  api.WebsiteRequest
+	files    map[string]string
 	finished chan api.ResultRequest
 }
 
@@ -81,6 +83,11 @@ func (m *mainProgram) Answer(_ context.Context, _, messageID int64, text string)
 
 func (m *mainProgram) PublishWebsite(_ context.Context, _ int64, req api.WebsiteRequest) (string, error) {
 	m.website = req
+	return "", nil
+}
+
+func (m *mainProgram) DeliverFile(_ context.Context, _ int64, name string, data []byte) (string, error) {
+	m.files[name] = string(data)
 	return "", nil
 }
 
@@ -135,7 +142,7 @@ func startRunner(t *testing.T, task api.Task, message *api.Message, before func(
 	}
 
 	f := &testRunner{t: t, data: data, stopped: make(chan error, 1)}
-	f.main = &mainProgram{task: &task, message: message, answers: map[int64]string{}, finished: make(chan api.ResultRequest, 1)}
+	f.main = &mainProgram{task: &task, message: message, answers: map[int64]string{}, files: map[string]string{}, finished: make(chan api.ResultRequest, 1)}
 	ctx, stop := context.WithCancel(context.Background())
 	r := runner.New(runner.Config{
 		ID:          "test",
@@ -177,31 +184,27 @@ func (f *testRunner) noSandboxesLeft() {
 }
 
 func TestATaskRunsInARealSandboxFromItsClaimToTheBranchInTheBareRepository(t *testing.T) {
-	task := api.Task{ID: 7, Kind: api.KindDevelop, Target: "demo", Text: "加一个文件"}
+	task := api.Task{ID: 7, Target: "demo", Text: "加一个文件"}
 	f := startRunner(t, task, &api.Message{ID: 5, Text: "换个做法", Urgent: true, Source: api.SourceRelay}, nil)
 	result := f.result()
 	f.noSandboxesLeft()
 
-	first := "任务种类：开发任务\n" +
-		"下面是超级用户确认过的任务原文，由机器人的 Agent 根据聊天写成。\n" +
-		"Agent 没有读过这个仓库，原文里提到的文件、函数和猜测都要你自己核实。\n" +
-		"这个任务的交付物是当前分支上的提交和最终回答里的说明，按沙箱规则里“开发任务”一节完成。\n\n" +
-		"加一个文件"
-	prompt := strings.TrimSuffix(string(codingAgent().Line(first, false)), "\n")
 	relayed := strings.TrimSuffix(string(codingAgent().Line("[超级用户通过机器人发来的消息]\n换个做法", true)), "\n")
 	want := api.ResultRequest{
 		Status:       api.StatusSucceeded,
 		Branch:       "task/7",
 		Commits:      []string{"feat: 假的提交"},
 		DiffStat:     api.DiffStat{Files: 1, Added: 1},
-		Report:       prompt + "\n" + relayed,
 		PatchPath:    "tasks/7/uncommitted.patch",
 		CostMicroUSD: 250000,
 		Turns:        3,
 	}
-	result.DurationMS = 0
+	if prompt, rest, _ := strings.Cut(result.Report, "\n"); !strings.Contains(prompt, "加一个文件") || rest != relayed {
+		t.Fatalf("the fake Claude Code received %q, want the text of the task on one line and then %q", result.Report, relayed)
+	}
+	result.Report, result.DurationMS = "", 0
 	if !reflect.DeepEqual(result, want) {
-		t.Fatalf("result = %+v\nwant %+v, the report being every line the fake Claude Code received", result, want)
+		t.Fatalf("result = %+v\nwant %+v", result, want)
 	}
 
 	f.main.mu.Lock()
@@ -231,38 +234,62 @@ func TestATaskRunsInARealSandboxFromItsClaimToTheBranchInTheBareRepository(t *te
 	}
 }
 
-func TestAWebsiteTaskHandsInTheBuiltPageAndOnlyTheCommittedSource(t *testing.T) {
-	f := startRunner(t, api.Task{ID: 8, Kind: api.KindWebsite, Text: "做一个网页"}, nil, nil)
+func zipped(t *testing.T, data []byte) []string {
+	t.Helper()
+	r, err := zip.NewReader(bytes.NewReader(data), int64(len(data)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var files []string
+	for _, file := range r.File {
+		if !file.Mode().IsDir() {
+			files = append(files, file.Name)
+		}
+	}
+	slices.Sort(files)
+	return files
+}
+
+func TestATaskHandsInItsWebsiteItsFilesAndItsSource(t *testing.T) {
+	f := startRunner(t, api.Task{ID: 8, Text: "做一个网页"}, nil, nil)
 	if result := f.result(); result.Status != api.StatusSucceeded || result.Branch != "task/8" {
 		t.Fatalf("result = %+v, want the task to succeed with its branch stored", result)
 	}
-	for _, tt := range []struct {
-		name string
-		data []byte
-		want []string
-	}{
-		{"site", f.main.website.Site, []string{"assets/app.js", "index.html"}},
-		{"source", f.main.website.Source, []string{".gitignore", "src/app.js"}},
-	} {
-		r, err := zip.NewReader(bytes.NewReader(tt.data), int64(len(tt.data)))
-		if err != nil {
-			t.Fatalf("%s: %v", tt.name, err)
+	if site := zipped(t, f.main.website.Site); !slices.Equal(site, []string{"assets/app.js", "index.html"}) {
+		t.Errorf("site has %q", site)
+	}
+	if source := zipped(t, f.main.website.Source); !slices.Equal(source, []string{"src/app.js"}) {
+		t.Errorf("source has %q", source)
+	}
+	if want := map[string]string{"app.bin": "program\n"}; !maps.Equal(f.main.files, want) {
+		t.Errorf("files = %q, want %q", f.main.files, want)
+	}
+}
+
+func TestATaskCanDeliverWhatTheTaskBeforeItBuiltButNotChangeIt(t *testing.T) {
+	var before string
+	f := startRunner(t, api.Task{ID: 9, Target: "demo", Text: "部署做好的网页", Previous: &api.PreviousTask{ID: 8}}, nil, func(data string) {
+		before = filepath.Join(data, "tasks", "8", "workspace", "site")
+		if err := os.MkdirAll(before, 0o755); err != nil {
+			t.Fatal(err)
 		}
-		var files []string
-		for _, file := range r.File {
-			if !file.Mode().IsDir() {
-				files = append(files, file.Name)
-			}
+		if err := os.WriteFile(filepath.Join(before, "index.html"), []byte("page"), 0o644); err != nil {
+			t.Fatal(err)
 		}
-		slices.Sort(files)
-		if !slices.Equal(files, tt.want) {
-			t.Errorf("%s has %q, want %q", tt.name, files, tt.want)
-		}
+	})
+	if result := f.result(); result.Status != api.StatusSucceeded || result.Branch != "" {
+		t.Fatalf("result = %+v, want the task to succeed without a commit", result)
+	}
+	if site := zipped(t, f.main.website.Site); !slices.Equal(site, []string{"index.html"}) {
+		t.Errorf("site has %q, want what the task before it built", site)
+	}
+	if left, err := os.ReadDir(before); err != nil || len(left) != 1 {
+		t.Errorf("the workspace of the task before it has %v, %v, want it untouched", left, err)
 	}
 }
 
 func TestATaskNumberUsedAgainLeavesTheEarlierBranchInTheBareRepositoryAsItWas(t *testing.T) {
-	task := api.Task{ID: 7, Kind: api.KindDevelop, Target: "demo", Text: "加一个文件"}
+	task := api.Task{ID: 7, Target: "demo", Text: "加一个文件"}
 	var bare, earlier string
 	f := startRunner(t, task, &api.Message{ID: 5, Text: "换个做法", Source: api.SourceRelay}, func(data string) {
 		bare = filepath.Join(data, "repos", "demo.git")
@@ -285,7 +312,7 @@ func TestATaskNumberUsedAgainLeavesTheEarlierBranchInTheBareRepositoryAsItWas(t 
 }
 
 func TestABundleWithAHostileTreeIsNotStoredInTheBareRepository(t *testing.T) {
-	task := api.Task{ID: 8, Kind: api.KindDevelop, Target: "demo", Text: "在树里藏一个 .git"}
+	task := api.Task{ID: 8, Target: "demo", Text: "在树里藏一个 .git"}
 	f := startRunner(t, task, nil, nil)
 	result := f.result()
 	f.noSandboxesLeft()
@@ -302,7 +329,7 @@ func TestABundleWithAHostileTreeIsNotStoredInTheBareRepository(t *testing.T) {
 func TestATaskWhoseCommitsCannotBePackedFailsAndSaysTheyMayBeLost(t *testing.T) {
 	for id, text := range map[int64]string{10: "提交以后弄坏仓库", 11: "提交以后改掉分支名"} {
 		t.Run(text, func(t *testing.T) {
-			f := startRunner(t, api.Task{ID: id, Kind: api.KindDevelop, Target: "demo", Text: text}, nil, nil)
+			f := startRunner(t, api.Task{ID: id, Target: "demo", Text: text}, nil, nil)
 			result := f.result()
 			f.noSandboxesLeft()
 

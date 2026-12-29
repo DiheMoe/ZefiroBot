@@ -100,14 +100,6 @@ func (r *Runner) poll(ctx context.Context, leaseID string, slots chan struct{}, 
 			r.run(ctx, leaseID, *task)
 		})
 		return ""
-	case errors.Is(err, ErrUnsupported):
-		// 任务已经分给了这个 Runner，不交结果的话，发起它的人要等租约过期才知道没有人做。
-		log := r.log.With("task", task.ID)
-		log.ErrorContext(ctx, "领到的任务种类不认识，要更新 Runner", "error", err)
-		tasks.Go(func() {
-			r.deliver(ctx, task.ID, nil, failedWith(api.FailureUnknownKind), log)
-		})
-		return ""
 	case refused(err):
 		r.log.WarnContext(ctx, "主程序拒绝了领任务的请求", "error", err)
 		return ""

@@ -31,8 +31,8 @@ var taskNow = time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 func addTask(t *testing.T, s *Tasks, status task.Status, target string) task.Task {
 	t.Helper()
 	added, err := s.AddTask(context.Background(), task.Task{
-		Kind:        task.Develop,
 		Target:      target,
+		BasedOn:     3,
 		Text:        "加一个命令",
 		Workspace:   plugin.Workspace{Kind: plugin.Group, ID: "g"},
 		RequesterID: "u",
@@ -301,6 +301,12 @@ func TestSaveTaskRefusesToOverwriteAChangeItHasNotSeen(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if recorded, err = recorded.Published("site", "https://site.example"); err != nil {
+		t.Fatal(err)
+	}
+	if recorded, err = recorded.Delivered(task.File{Name: "安装包.zip", URL: "https://files.example/downloads/1/a.zip"}); err != nil {
+		t.Fatal(err)
+	}
 	finished, err := recorded.Finish(task.Failed, task.Result{
 		Failures: []task.Failure{
 			{Kind: task.FailureOutOfQuota, ResetsAt: time.Unix(math.MaxInt64, 0)},
@@ -539,19 +545,22 @@ func TestARelayRacingTheEndOfItsTaskIsEitherRefusedOrAnsweredThatTheTaskEnded(t 
 func TestTheTaskOfAWebsiteIsFoundOnlyInItsWorkspaceAndOnlyOncePublished(t *testing.T) {
 	ctx, s := context.Background(), newTasks(t)
 	group := plugin.Workspace{Kind: plugin.Group, ID: "g"}
-	add := func(kind task.Kind, status task.Status, url string) int64 {
+	add := func(published bool, url string) int64 {
 		t.Helper()
-		added, err := s.AddTask(ctx, task.Task{Kind: kind, Text: "做一个网页", Workspace: group, RequesterID: "u", Status: status, CreatedAt: taskNow, WebsiteID: "site", WebsiteURL: url})
+		added, err := s.AddTask(ctx, task.Task{Text: "做一个网页", Workspace: group, RequesterID: "u", Status: task.Running, CreatedAt: taskNow, WebsiteID: "site", WebsiteURL: url})
 		if err != nil {
 			t.Fatal(err)
 		}
+		added.WebsitePublished = published
+		if saved, err := s.SaveTask(ctx, added); err != nil || !saved {
+			t.Fatalf("SaveTask = %v, %v", saved, err)
+		}
 		return added.ID
 	}
-	add(task.Website, task.Succeeded, "https://a.example")
-	changed := add(task.Website, task.Succeeded, "https://a.example")
-	latest := add(task.Website, task.Succeeded, "https://b.example")
-	add(task.Website, task.Failed, "https://b.example")
-	add(task.Develop, task.Succeeded, "https://b.example")
+	add(true, "https://a.example")
+	changed := add(true, "https://a.example")
+	latest := add(true, "https://b.example")
+	add(false, "https://b.example")
 
 	for url, want := range map[string]int64{"https://a.example": changed, "https://b.example": latest, "": latest} {
 		if id, err := s.WebsiteTask(ctx, group, url); err != nil || id != want {

@@ -227,3 +227,20 @@ func TestLineBreaksAndControlCharactersInOneLineFieldsFromTheRunnerBecomeSpaces(
 		t.Errorf("report = %q, want its lines kept", r.Report)
 	}
 }
+
+func TestATaskContinuesFromTheLastCommitsAndWebsiteEvenWhenTheOneBeforeItLeftNoCommits(t *testing.T) {
+	built := Task{ID: 1, Target: "ZefiroBot", Status: Succeeded, WebsiteID: "site", WebsiteURL: "https://site.example", WebsitePublished: true, Result: Result{Branch: "task/1"}}
+	deployed, err := built.Continuation()
+	if err != nil || deployed.PublishedURL() != "" {
+		t.Fatalf("Continuation = %+v, %v, want a task that has not published the website itself", deployed, err)
+	}
+	deployed.ID, deployed.Status = 2, Running
+	if _, err := deployed.Continuation(); !errors.Is(err, ErrNotFinished) {
+		t.Fatalf("Continuation of a running task = %v, want ErrNotFinished", err)
+	}
+	deployed.Status = Failed
+	next, err := deployed.Continuation()
+	if err != nil || next.Target != "ZefiroBot" || next.Base != "task/1" || next.BasedOn != 2 || next.WebsiteID != "site" {
+		t.Fatalf("Continuation = %+v, %v, want one that starts from task/1 and replaces the same website", next, err)
+	}
+}

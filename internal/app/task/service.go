@@ -33,7 +33,9 @@ type Deps struct {
 	RunnerTasks port.RunnerTasks
 	Notifier    port.TaskNotifier
 	// Sources 为 nil 表示没有配置对象存储，这时不留网页的源代码，也不能调用 WebsiteSource。
-	Sources      port.ImageStore
+	Sources port.ImageStore
+	// PublicFiles 为 nil 表示没有启用下载链接，这时编码代理交付不了文件。
+	PublicFiles  port.PublicFiles
 	ToolKeys     port.ToolKeys
 	WebsiteHosts map[string]port.WebsiteHost
 	SuperUsers   []string
@@ -62,7 +64,7 @@ func (s *Service) SuperUser(actor plugin.Actor) (*SuperUser, error) {
 	return &SuperUser{s: s, actor: actor}, nil
 }
 
-// Updates 里没有编码代理写的报告、失败原因和问题，因为模型不调用工具就会看到 Updates，那些文字可能冒充超级用户的要求。
+// Updates 里没有编码代理写的报告、失败原因、问题和文件名，因为模型不调用工具就会看到 Updates，那些文字可能冒充超级用户的要求。
 type Updates struct {
 	Finished []port.FinishedTask
 	Waiting  []rules.Task
@@ -98,7 +100,6 @@ func (s *Service) Updates(ctx context.Context, workspace plugin.Workspace, speak
 // BasedOn 不为 0 时接着那个任务做，目标和起点都来自它，Target 要么为空，要么和它的目标相同。
 type StartRequest struct {
 	Workspace plugin.Workspace
-	Kind      rules.Kind
 	Text      string
 	Target    string
 	BasedOn   int64
@@ -118,39 +119,24 @@ func (su *SuperUser) Start(ctx context.Context, req StartRequest) (Started, erro
 	if err != nil {
 		return Started{}, err
 	}
-	target, base := req.Target, ""
-	var site port.Website
+	t := rules.Task{Target: req.Target}
 	if req.BasedOn != 0 {
 		previous, err := su.s.d.Tasks.Task(ctx, req.BasedOn)
 		if err != nil {
 			return Started{}, noTask(err)
 		}
-		if target, base, err = previous.Continuation(); err != nil {
+		if t, err = previous.Continuation(); err != nil {
 			return Started{}, err
 		}
-		if req.Target != "" && req.Target != target {
+		if req.Target != "" && req.Target != t.Target {
 			return Started{}, ErrTargetMismatch
 		}
-		site = port.Website{ID: previous.WebsiteID, URL: previous.WebsiteURL}
-	} else if err := rules.CheckTarget(target, rules.KnownRepos(runners, now)); err != nil {
+	} else if err := rules.CheckTarget(t.Target, rules.KnownRepos(runners, now)); err != nil {
 		return Started{}, err
 	}
-	if req.Kind == rules.Website && target != "" {
-		return Started{}, rules.ErrWebsiteTarget
-	}
-	t, err := su.s.d.Tasks.AddTask(ctx, rules.Task{
-		Kind:        req.Kind,
-		Target:      target,
-		Base:        base,
-		Text:        req.Text,
-		Workspace:   req.Workspace,
-		RequesterID: su.actor.ID,
-		Status:      rules.Pending,
-		CreatedAt:   now,
-		WebsiteID:   site.ID,
-		WebsiteURL:  site.URL,
-	})
-	if err != nil {
+	t.Text, t.Workspace, t.RequesterID = req.Text, req.Workspace, su.actor.ID
+	t.Status, t.CreatedAt = rules.Pending, now
+	if t, err = su.s.d.Tasks.AddTask(ctx, t); err != nil {
 		return Started{}, err
 	}
 	return Started{Task: t, RunnerOnline: rules.Online(runners, now)}, nil

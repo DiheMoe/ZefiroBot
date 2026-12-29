@@ -74,7 +74,7 @@ func archive(t *testing.T, content []byte, names ...string) []byte {
 func runWebsiteTask(t *testing.T, s *Service, basedOn int64) rules.Task {
 	t.Helper()
 	su := asSuperUser(t, s)
-	started, err := su.Start(t.Context(), StartRequest{Workspace: group, Kind: rules.Website, Text: "做一个网页", BasedOn: basedOn})
+	started, err := su.Start(t.Context(), StartRequest{Workspace: group, Text: "做一个网页", BasedOn: basedOn})
 	if err != nil {
 		t.Fatal(err)
 	}

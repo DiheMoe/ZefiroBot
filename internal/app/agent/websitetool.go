@@ -31,7 +31,7 @@ const (
 	websiteLimitText   = "被网页托管服务限流了。请告诉用户过一个小时再试。"
 	websiteTimeoutText = "超时了，不确定有没有成功。可以再试一次。"
 	websiteWaitText    = "没有发布。同一批里前面的文件还没有发布完，再调用一次。"
-	notDeletedText     = "没有下线。url 要照抄在这个群或者私聊里发布的网页的链接。它也可能已经失效，那就不用下线了。网页任务做的网页要超级用户来说才能下线。"
+	notDeletedText     = "没有下线。url 要照抄在这个群或者私聊里发布的网页的链接。它也可能已经失效，那就不用下线了。任务做的网页要超级用户来说才能下线。"
 	websiteLostText    = "这个网页以后改不了，要改时只能重新发布一个，链接会变。"
 )
 
@@ -121,7 +121,7 @@ func (l *loop) deleteWebsite(ctx context.Context, call plugin.ToolCall) (plugin.
 	}
 	key := l.toolKeys[rules.DeployWebsiteTool]
 	site, err := l.s.d.Websites.Website(ctx, l.workspace, key.Service, link)
-	// 网页任务只有超级用户能发起，所以它做的网页也只有超级用户能下线。
+	// 任务只有超级用户能发起，所以它做的网页也只有超级用户能下线。
 	if errors.Is(err, port.ErrNotFound) && l.s.d.Tasks != nil && len(l.superUserMessages) > 0 {
 		site, err = l.s.d.Tasks.Website(ctx, l.workspace, link)
 	}

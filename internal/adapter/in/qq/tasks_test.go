@@ -72,7 +72,7 @@ func interactionCodes(t *testing.T, h *zerinotest.Harness) []int {
 func TestOnlyASuperUsersButtonPressConfirmsOrCancelsATask(t *testing.T) {
 	now := time.Now()
 	store := &memoryTasks{tasks: map[int64]taskrules.Task{
-		7: {ID: 7, Kind: taskrules.Develop, Status: taskrules.Pending, RequesterID: "root", CreatedAt: now, CardShownAt: now},
+		7: {ID: 7, Status: taskrules.Pending, RequesterID: "root", CreatedAt: now, CardShownAt: now},
 	}}
 	svc := task.New(task.Deps{Tasks: store, SuperUsers: []string{"root"}, Logger: slog.New(slog.DiscardHandler)})
 	h := zerinotest.New(t, func(b *zerino.Bot) {

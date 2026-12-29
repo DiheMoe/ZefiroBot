@@ -340,7 +340,7 @@ func asSuperUser(t *testing.T, s *Service) *SuperUser {
 
 func start(t *testing.T, s *Service, text string) rules.Task {
 	t.Helper()
-	started, err := asSuperUser(t, s).Start(t.Context(), StartRequest{Workspace: group, Kind: rules.Develop, Text: text})
+	started, err := asSuperUser(t, s).Start(t.Context(), StartRequest{Workspace: group, Text: text})
 	if err != nil {
 		t.Fatal(err)
 	}

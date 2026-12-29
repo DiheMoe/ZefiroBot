@@ -2,6 +2,7 @@ package runner
 
 import (
 	"context"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -18,8 +19,9 @@ import (
 const (
 	patchFile  = "uncommitted.patch"
 	stderrTail = 4 << 10
-	// 够主程序重启一次，再从头发布一遍。
-	publishPatience = 5 * time.Minute
+	// 够主程序重启一次，再从头交一遍。
+	deliveryPatience = 5 * time.Minute
+	maxFiles         = 10
 )
 
 var basePattern = regexp.MustCompile(`^task/[0-9]+$`)
@@ -62,13 +64,8 @@ func (r *Runner) bareRepo(target string) string {
 func (r *Runner) sandboxSpec(task api.Task) (SandboxSpec, api.FailureKind) {
 	references := maps.Clone(r.cfg.Repos)
 	delete(references, task.Target)
-	// 网页和它的源代码会公开，所以网页任务看不到别的仓库。
-	if task.Kind == api.KindWebsite {
-		references = nil
-	}
 	spec := SandboxSpec{
 		TaskID:     task.ID,
-		Kind:       task.Kind,
 		Repo:       r.cfg.Repos[task.Target],
 		Base:       task.Base,
 		References: references,
@@ -79,6 +76,11 @@ func (r *Runner) sandboxSpec(task api.Task) (SandboxSpec, api.FailureKind) {
 		Memory:     sandboxMemory,
 		CPUs:       sandboxCPUs,
 		Processes:  sandboxProcesses,
+	}
+	if p := task.Previous; p != nil {
+		if _, err := os.Stat(r.workDir(p.ID)); err == nil {
+			spec.Previous = r.workDir(p.ID)
+		}
 	}
 	address, remote := strings.CutPrefix(task.Target, "https://")
 	if remote {
@@ -123,22 +125,16 @@ func (j *job) collect(ctx context.Context, result *api.ResultRequest) {
 	if err != nil {
 		reportUnsaved(api.FailurePatchNotSaved, err)
 	}
-	storesCommits := j.task.Kind != api.KindAnalyze
 	commits, err := j.sandbox.Commits()
 	switch {
 	// 提交在却读不出来时，同样没有存下来，不能当作没有提交。
-	case err != nil && storesCommits:
+	case err != nil:
 		reportUnsaved(api.FailureCommitsNotStored, err)
 	case commits != nil:
 		for _, title := range commits.Titles[:min(len(commits.Titles), api.MaxCommits)] {
 			result.Commits = append(result.Commits, r.codingAgent.Redact(title))
 		}
 		result.DiffStat = api.DiffStat(commits.DiffStat)
-		// 分析任务不应该有提交。
-		// 有的话只报上提交的标题和改动统计，由主程序在通知里注明，不把它们存进裸仓库。
-		if !storesCommits {
-			break
-		}
 		storing, cancel := context.WithTimeout(ctx, storeTimeout)
 		defer cancel()
 		if err := j.sandbox.StoreCommits(storing, r.bareRepo(j.task.Target)); err != nil {
@@ -147,10 +143,15 @@ func (j *job) collect(ctx context.Context, result *api.ResultRequest) {
 			result.Branch = "task/" + name
 		}
 	}
-	if j.task.Kind == api.KindWebsite && result.Status == api.StatusSucceeded {
+	if result.Status == api.StatusSucceeded {
 		if failure := j.publishWebsite(ctx); failure != "" {
-			result.Status = api.StatusFailed
 			result.Failures = append(result.Failures, api.Failure{Kind: api.FailureNotPublished, Detail: failure})
+		}
+		for _, failure := range j.deliverFiles(ctx) {
+			result.Failures = append(result.Failures, api.Failure{Kind: api.FailureNotDelivered, Detail: failure})
+		}
+		if len(result.Failures) > 0 {
+			result.Status = api.StatusFailed
 		}
 	}
 	if !keep {
@@ -159,30 +160,64 @@ func (j *job) collect(ctx context.Context, result *api.ResultRequest) {
 }
 
 func (j *job) publishWebsite(ctx context.Context) (failure string) {
-	site, source, err := j.sandbox.Website()
-	switch {
-	case err != nil:
-		j.log.WarnContext(ctx, "读不出构建好的网页", "error", err)
-		return err.Error()
-	case len(site) == 0:
-		return "没有构建出 dist/index.html"
-	case len(source) == 0:
-		return "源代码没有提交"
+	site, err := j.sandbox.Site()
+	if err == nil && len(site) == 0 {
+		return ""
 	}
-	ctx, cancel := context.WithTimeout(ctx, publishPatience)
+	var source []byte
+	// 能用网页的人都能要到源代码，指定的仓库却可能不公开。
+	if err == nil && j.task.Target == "" {
+		source, err = j.sandbox.Source()
+	}
+	if err != nil {
+		j.log.WarnContext(ctx, "读不出要交付的网页", "error", err)
+		return err.Error()
+	}
+	return j.handIn(ctx, func(ctx context.Context) (string, error) {
+		return j.r.mainProgram.PublishWebsite(ctx, j.task.ID, api.WebsiteRequest{Site: site, Source: source})
+	})
+}
+
+func (j *job) deliverFiles(ctx context.Context) (failures []string) {
+	names, err := j.sandbox.Files(maxFiles + 1)
+	if err != nil {
+		j.log.WarnContext(ctx, "读不出要交付的文件", "error", err)
+		return []string{err.Error()}
+	}
+	if len(names) > maxFiles {
+		return []string{fmt.Sprintf("超过 %d 个", maxFiles)}
+	}
+	for _, name := range names {
+		data, err := j.sandbox.File(name)
+		if err != nil {
+			failures = append(failures, name+"："+err.Error())
+			continue
+		}
+		failure := j.handIn(ctx, func(ctx context.Context) (string, error) {
+			return j.r.mainProgram.DeliverFile(ctx, j.task.ID, name, data)
+		})
+		if failure != "" {
+			failures = append(failures, name+"："+failure)
+		}
+	}
+	return failures
+}
+
+func (j *job) handIn(ctx context.Context, send func(context.Context) (string, error)) (failure string) {
+	ctx, cancel := context.WithTimeout(ctx, deliveryPatience)
 	defer cancel()
 	for {
-		failure, err := j.r.mainProgram.PublishWebsite(ctx, j.task.ID, api.WebsiteRequest{Site: site, Source: source})
+		failure, err := send(ctx)
 		if err == nil {
 			return failure
 		}
-		j.warn(ctx, "交网页失败", err)
+		j.warn(ctx, "交网页或者文件失败", err)
 		if refused(err) {
-			return "主程序没有接受网页"
+			return "主程序没有接受"
 		}
 		select {
 		case <-ctx.Done():
-			return "多次重试后主程序或网页托管服务仍不可用"
+			return "多次重试后仍未成功"
 		case <-time.After(retryEvery):
 		}
 	}

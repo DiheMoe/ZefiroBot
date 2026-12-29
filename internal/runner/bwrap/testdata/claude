@@ -24,10 +24,15 @@ case "${task}" in
 	echo new >hello.txt && git commit --quiet -a -m 'feat: 后一个提交' >&2
 	rm -f ".git/objects/${blob:0:2}/${blob:2}"
 	;;
+*部署做好的网页*)
+	cp -r /previous/site/. /workspace/site/
+	touch /previous/site/changed 2>/dev/null
+	;;
 *做一个网页*)
-	mkdir -p src dist/assets
-	echo dist >.gitignore && echo source >src/app.js
-	echo page >dist/index.html && echo built >dist/assets/app.js
+	mkdir -p src /workspace/site/assets
+	echo source >src/app.js
+	echo page >/workspace/site/index.html && echo built >/workspace/site/assets/app.js
+	echo program >/workspace/files/app.bin
 	git add . >&2 && git commit --quiet -m 'feat: 网页' >&2
 	;;
 *改掉分支名*)

@@ -171,6 +171,7 @@ func runServe(base *slog.Logger) error {
 		RunnerTasks:  taskStore,
 		Notifier:     notifier,
 		Sources:      images,
+		PublicFiles:  publicFiles,
 		ToolKeys:     toolKeys,
 		WebsiteHosts: websiteHosts,
 		SuperUsers:   cfg.superUsers,

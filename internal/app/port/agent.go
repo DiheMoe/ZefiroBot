@@ -138,8 +138,8 @@ type ImageStore interface {
 }
 
 type PublicFiles interface {
-	// Publish 返回下载的地址，谁拿到它都能下载，所以键里要有猜不出的部分。
-	Publish(ctx context.Context, key string, data []byte) (link string, err error)
+	// Publish 返回下载的地址，谁拿到它都能下载，所以地址里要有猜不出的部分。
+	Publish(ctx context.Context, name string, data []byte) (link string, err error)
 }
 
 type Attachments interface {

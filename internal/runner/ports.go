@@ -13,7 +13,6 @@ import (
 type MainProgram interface {
 	Register(ctx context.Context, runnerID string, req api.RegisterRequest) error
 	// Claim 在没有可领的任务时返回 nil。
-	// 任务的种类不认识时，这个任务和 ErrUnsupported 一起返回。
 	Claim(ctx context.Context, req api.LeaseRequest) (*api.Task, error)
 	// 有带话的来源不认识时，Renew 把那些带话去掉，余下的 Renewal 和 ErrUnsupported 一起返回。
 	Renew(ctx context.Context, leaseID string) (api.Renewal, error)
@@ -21,6 +20,7 @@ type MainProgram interface {
 	Ask(ctx context.Context, taskID int64, question string) error
 	Answer(ctx context.Context, taskID, messageID int64, text string) error
 	PublishWebsite(ctx context.Context, taskID int64, req api.WebsiteRequest) (failure string, err error)
+	DeliverFile(ctx context.Context, taskID int64, name string, data []byte) (failure string, err error)
 	Finish(ctx context.Context, taskID int64, result api.ResultRequest) error
 }
 
@@ -130,15 +130,16 @@ type Sandboxes interface {
 // Repo 为空时从 Remote 这个 https 地址克隆，两个都为空时新建一个空仓库。
 // Base 为空时从默认的分支开始。
 // References 是别的已登记仓库的 git 目录，键是仓库的名字，只读地交给沙箱，沙箱里放一份它们的源代码供编码代理查阅。
+// Previous 是接着做的那个任务的 WorkDir，只读地交给沙箱，为空时没有。
 // 沙箱删掉以后 WorkDir 和 Out 还在，沙箱结束以前要把提交和没提交的改动存进 Out。
 // Memory 的单位是字节。
 type SandboxSpec struct {
 	TaskID     int64
-	Kind       string
 	Repo       string
 	Remote     string
 	Base       string
 	References map[string]string
+	Previous   string
 	WorkDir    string
 	Out        string
 	Command    []string
@@ -148,8 +149,8 @@ type SandboxSpec struct {
 	Processes  int64
 }
 
-// Commits、StoreCommits、SavePatch 和 Website 读 SandboxSpec.Out 里的东西，要在 Remove 成功以后调用，否则沙箱里的进程还能在 Runner 读的同时改它们。
-// 这些东西是沙箱里的代码写的，实现读的时候不能跟随链接，每一样都要有大小上限。
+// Commits 以下的方法读 SandboxSpec.Out 和 WorkDir 里的东西，要在 Remove 成功以后调用，否则沙箱里的进程还能在 Runner 读的同时改它们。
+// 这些东西是沙箱里的代码写的，实现读的时候不能跟着链接读到这两个目录外面，每一样都要有大小上限。
 type Sandbox interface {
 	Start() (Stream, error)
 	// Interrupt 叫停编码代理，沙箱接着存好它留下的东西再退出。
@@ -166,8 +167,11 @@ type Sandbox interface {
 	StoreCommits(ctx context.Context, repo string) error
 	// SavePatch 把没提交的改动存成文件 path，没有改动时返回 false。
 	SavePatch(path string) (bool, error)
-	// Website 返回网页任务构建好的网页和提交过的源代码，都是 zip，没有的那个为空。
-	Website() (site, source []byte, err error)
+	// Site 是编码代理交付的网页，Source 是提交过的源代码，都是 zip，没有时为空。
+	Site() ([]byte, error)
+	Source() ([]byte, error)
+	Files(limit int) (names []string, err error)
+	File(name string) ([]byte, error)
 }
 
 type Stream interface {

@@ -3,6 +3,7 @@ package objectstore
 import (
 	"bytes"
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"io"
@@ -64,8 +65,12 @@ func (s *Store) Put(ctx context.Context, key, contentType string, data []byte) e
 	return nil
 }
 
+// DownloadPrefix 开头的键对外公开，过期规则由 migrate 设置。
+const DownloadPrefix = "downloads/"
+
 // 浏览器一律下载、不直接打开，否则别人上传的网页会在这个域名下运行脚本。
-func (s *Store) Publish(ctx context.Context, key string, data []byte) (string, error) {
+func (s *Store) Publish(ctx context.Context, name string, data []byte) (string, error) {
+	key := DownloadPrefix + rand.Text() + "/" + name
 	ctx, cancel := context.WithTimeout(ctx, publishTimeout)
 	defer cancel()
 	object := s.object(key, "application/octet-stream", data)

@@ -331,7 +331,7 @@ func runServe(base *slog.Logger) error {
 
 	httpLogger := base.With("component", "http")
 	public := http.NewServeMux()
-	public.Handle("POST "+qq.CallbackPath, stats.measureHandler("callback", qq.NewCallbackHandler(bot, base.With("component", "webhook"))))
+	public.Handle("POST "+qq.CallbackPath, stats.measureHandler("webhook", qq.NewCallbackHandler(bot, base.With("component", "webhook"))))
 	// runnerapi 不检查配置的令牌是不是空的，所以没有配置令牌时不能挂这组接口。
 	if cfg.runnerToken != "" {
 		public.Handle(runnerapi.PathPrefix, stats.measureHandler("runner", runnerapi.NewHandler(taskSvc, cfg.runnerToken, base.With("component", "runnerapi"))))

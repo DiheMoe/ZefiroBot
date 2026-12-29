@@ -23,30 +23,30 @@ import (
 )
 
 const (
-	resultOK          = "ok"
-	resultCanceled    = "canceled"
-	resultTimeout     = "timeout"
-	resultKey         = "key"
-	resultQuota       = "quota"
-	resultRateLimited = "rate_limited"
-	resultRefused     = "refused"
-	resultRejected    = "rejected"
-	resultUnavailable = "unavailable"
-	resultError       = "error"
+	resultOK             = "ok"
+	resultCanceled       = "canceled"
+	resultTimeout        = "timeout"
+	resultInvalidKey     = "invalid_key"
+	resultQuota          = "quota"
+	resultRateLimited    = "rate_limited"
+	resultRefused        = "refused"
+	resultInvalidRequest = "invalid_request"
+	resultUnavailable    = "unavailable"
+	resultError          = "error"
 )
 
-const resultHelp = "result 为 ok、canceled（被用户停止或者进程退出打断）、timeout、key（key 无效）、quota（额度或者余额用完）、" +
-	"rate_limited、refused（内容被拒绝）、rejected（请求不合格）、unavailable（连不上、过载或者返回 5xx）或 error（别的错误，包括分不清是哪一种的）。"
+const resultHelp = "result 为 ok、canceled（被用户停止或者进程退出打断）、timeout、invalid_key、quota（额度或者余额用完）、" +
+	"rate_limited、refused（内容被拒绝）、invalid_request（请求不合格）、unavailable（连不上、过载或者返回 5xx）或 error（别的错误，包括分不清是哪一种的）。"
 
-var results = []string{resultOK, resultCanceled, resultTimeout, resultKey, resultQuota, resultRateLimited, resultRefused, resultRejected, resultUnavailable, resultError}
+var results = []string{resultOK, resultCanceled, resultTimeout, resultInvalidKey, resultQuota, resultRateLimited, resultRefused, resultInvalidRequest, resultUnavailable, resultError}
 
 var resultsByError = map[string][]error{
-	resultKey:         {port.ErrInvalidKey},
-	resultQuota:       {port.ErrQuota},
-	resultRateLimited: {port.ErrRateLimited},
-	resultRefused:     {port.ErrImageRefused},
-	resultRejected:    {port.ErrContextTooLong, port.ErrRejected, port.ErrNoTemplate, port.ErrNoPalette, port.ErrTooTall, port.ErrTooLarge, port.ErrScriptCPUSpent, port.ErrNoPageText, port.ErrNotFound},
-	resultUnavailable: {port.ErrUnavailable, port.ErrRendererBusy, port.ErrScriptBusy, port.ErrScriptCrashed},
+	resultInvalidKey:     {port.ErrInvalidKey},
+	resultQuota:          {port.ErrQuota},
+	resultRateLimited:    {port.ErrRateLimited},
+	resultRefused:        {port.ErrImageRefused},
+	resultInvalidRequest: {port.ErrContextTooLong, port.ErrRejected, port.ErrNoTemplate, port.ErrNoPalette, port.ErrTooTall, port.ErrTooLarge, port.ErrScriptCPUSpent, port.ErrNoPageText, port.ErrNotFound},
+	resultUnavailable:    {port.ErrUnavailable, port.ErrRendererBusy, port.ErrScriptBusy, port.ErrScriptCrashed},
 }
 
 func resultOf(ctx context.Context, err error) string {
@@ -106,10 +106,10 @@ func newMetrics() *metrics {
 		jobRuns: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "zefiro_job_runs_total",
 			Help: "本实例运行的定时工作，result 为 ok 或 error，不包括 panic。",
-		}, []string{"plugin", "job", "result"}),
+		}, []string{"plugin", "job_name", "result"}),
 		httpRequests: prometheus.NewCounterVec(prometheus.CounterOpts{
 			Name: "zefiro_http_requests_total",
-			Help: "公开端口处理完的 HTTP 请求，handler 为 callback（QQ 的回调）、runner 或 web。",
+			Help: "公开端口处理完的 HTTP 请求，handler 为 webhook（QQ 的回调）、runner 或 web。",
 		}, []string{"handler", "code"}),
 		httpDuration: prometheus.NewHistogramVec(prometheus.HistogramOpts{
 			Name: "zefiro_http_request_duration_seconds",
@@ -318,14 +318,14 @@ func (t measuredTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	case resp.StatusCode == http.StatusUnauthorized:
 		result = resultError
 	case resp.StatusCode >= http.StatusBadRequest:
-		result = resultRejected
+		result = resultInvalidRequest
 	case r.Header.Get("Authorization") == "":
 		// 只有取 access token 的请求不带 Authorization，AppSecret 不对时它也返回 200。
 		// 取到时不计数，否则别的接口一直失败时看起来仍有成功的调用。
 		if grantsToken(resp) {
 			return resp, nil
 		}
-		result = resultKey
+		result = resultInvalidKey
 	}
 	t.done(started, result)
 	return resp, err

@@ -26,9 +26,9 @@ import (
 
 const (
 	// 响应里每个文件都有一个带签名的上传地址。
-	maxBody     = 4 << 20
+	maxBody     = 8 << 20
 	publishPath = "/api/v1/publish"
-	uploads     = 8
+	uploads     = 64
 )
 
 type Client struct {
@@ -38,12 +38,14 @@ type Client struct {
 }
 
 func New(baseURL, userAgent string) *Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.MaxIdleConnsPerHost = uploads
 	return &Client{
 		// 限流按小时计，等几秒再试没有用。
 		api:  apiclient.New(userAgent, statusError, port.ErrRateLimited),
 		base: baseURL,
 		storage: &http.Client{
-			Transport:     http.DefaultTransport.(*http.Transport).Clone(),
+			Transport:     transport,
 			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		},
 	}

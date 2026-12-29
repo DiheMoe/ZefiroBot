@@ -21,7 +21,7 @@ import (
 )
 
 const (
-	maxSiteFiles = 500
+	maxSiteFiles = 2500
 	maxSiteBytes = 50 << 20
 	homePage     = "index.html"
 

@@ -195,60 +195,66 @@ var pages = template.Must(template.New("").Parse(`
 {{define "style"}}<style>
 *{box-sizing:border-box;margin:0}
 .steam{font:15px/1.4 Inter,"Noto Sans CJK SC","Noto Color Emoji",sans-serif}
-.steam .avatar{flex:none;display:flex;background:#0b0e13}
-.steam .avatar span{display:block}
+.steam .avatar{flex:none;display:flex}
+.steam .avatar span{display:block;background-color:#0b0e13}
 .steam .avatar span,.steam .icon{background-size:cover}
 .steam .avatar:after{content:"";width:var(--width);background:var(--bar)}
-.steam .away .avatar:after{-webkit-mask:repeating-linear-gradient(#000 0 var(--width),transparent var(--width) calc(var(--width)*2))}
-.steam .ingame{--bar:#59bf40;--name:#e3ffc2;--status:#91c257}
-.steam .ingame.away{--name:#8fa67a;--status:#6b8f45}
-.steam .online{--bar:#4cb4ff;--name:#6dcff6;--status:#4a8ca6}
-.steam .online.away{--name:#4c91ac;--status:#3b6f84}
-.steam .offline{--bar:#67707b;--name:#898989;--status:#6e6e6e}
-.steam .offline .avatar span{filter:brightness(.55)}
+.steam .away .avatar:after{opacity:.75;-webkit-mask:repeating-linear-gradient(#000 0 var(--width),transparent var(--width) calc(var(--width)*2))}
+.steam .ingame{--bar:#a1f410;--name:#e3ffc2;--status:#91c257}
+.steam .ingame.away{--status:#62813b}
+.steam .online{--bar:#6dcff6;--name:#6dcff6;--status:#4c91ac}
+.steam .online.away{--name:#47788f;--status:#365868}
+.steam .offline{--name:#a0a0a0;--status:#6e6e6e}
+.steam .offline .avatar span{opacity:.6}
 .steam .text{flex:1;min-width:0}
 .steam .text div{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.steam .name{color:var(--name)}
+.steam .name{font-weight:500;color:var(--name)}
 .steam .name i{font-style:normal;font-weight:400;color:#8b929a}
 {{end}}
 
-{{define "name"}}<div class="name">{{.Name}}{{with .Remark}} ({{.}})<i>*</i>{{end}}</div>{{end}}
+{{define "name"}}{{.Name}}{{with .Remark}} ({{.}})<i>*</i>{{end}}{{end}}
+
+{{define "picture"}}{{with .}} style="background-image:url('{{.}}')"{{end}}{{end}}
 
 {{define "toasts"}}{{template "style"}}
 html,body,#zf-root{width:390px}
-.toasts{position:relative;overflow:hidden;background:repeating-linear-gradient(#262a33 0,#12161d 96px)}
-.toasts svg{position:absolute;left:208px;top:12px;width:263px;height:265px;opacity:.06}
-.toast{--width:5px;position:relative;display:flex;align-items:center;gap:14px;height:96px;padding:0 14px}
+.toasts{position:relative;overflow:hidden;background:repeating-linear-gradient(#0e141b00 0,#0e141b 96px),linear-gradient(90deg,#24272f,#151a21)}
+.toasts svg{position:absolute;left:207px;top:15px;width:262px;height:263px;opacity:.03}
+.toasts:has(.toast:only-of-type) svg{top:-81px}
+.toast{--width:5px;position:relative;display:flex;align-items:center;gap:16px;height:96px;padding:0 14px}
 .toast+.toast{border-top:1px solid #07080b}
+.toast.ingame{--bar:#59bf40}
 .toast .avatar span{width:60px;height:60px}
 .toast .text{line-height:22px}
-.toast .name{font-weight:600}
-.toast .verb{font-size:14px;color:#8b929a}
+.toast .name{font-size:16px}
+.toast .verb{color:#969696}
 .toast .subject{color:var(--status)}
-.toast.offline .subject{color:#898989}
 </style>
 <div class="steam toasts">{{.Logo}}
-{{range .Data}}<div class="toast {{.Look}}"><div class="avatar"><span{{with index $.Pictures .Avatar}} style="background-image:url('{{.}}')"{{end}}></span></div><div class="text">{{template "name" .}}<div class="verb">{{.Verb}}</div><div class="subject">{{.Subject}}</div></div></div>
+{{range .Data}}<div class="toast {{.Look}}"><div class="avatar"><span{{template "picture" index $.Pictures .Avatar}}></span></div><div class="text"><div class="name">{{template "name" .}}</div><div class="verb">{{.Verb}}</div><div class="subject">{{.Subject}}</div></div></div>
 {{end}}</div>{{end}}
 
 {{define "friends"}}{{template "style"}}
 html,body,#zf-root{width:380px}
-.friends{--width:3px;padding-bottom:6px;background:#1e2025}
-.friends section+section{border-top:1px solid #2f3135}
-.friends section{padding-bottom:6px}
-.friends h3{display:flex;align-items:center;gap:9px;height:44px;padding:0 16px;font-size:14px;font-weight:600;color:#c2d2d1}
-.friends h3 em{font-style:normal;font-weight:400;color:#67707b}
-.friends .icon{flex:none;width:20px;height:20px;border-radius:2px}
-.friend{display:flex;align-items:center;gap:11px;height:50px;padding:0 16px}
+.friends{--width:3px;padding-bottom:8px;background:#1d1f24}
+.friends section{padding-bottom:5px}
+.friends section+section{border-top:1px solid #3c3d41}
+.friends h3{display:flex;align-items:center;gap:13px;height:48px;padding:0 19px;font-size:16px;font-weight:500;color:#c3d3d2}
+.friends h3 em{margin-left:-7px;font-style:normal;font-weight:400;color:#676666}
+.friends .icon{flex:none;width:27px;height:27px;border-radius:2px}
+.friend{display:flex;align-items:center;gap:11px;height:54px;padding:0 19px}
+.friend .avatar{gap:1px;box-shadow:0 0 8px #0006}
 .friend .avatar span{width:38px;height:38px}
-.friend .text{line-height:19px}
-.friend .name{font-size:14px}
-.friend .status{font-size:12.5px;color:var(--status)}
-.friend time{font-size:12.5px;color:#67707b;font-variant-numeric:tabular-nums}
+.friend .text{line-height:20px}
+.friend .name{font-size:16px}
+.friend .name sup{font-size:9px;line-height:0;vertical-align:3px}
+.friend:not(.away) sup{display:none}
+.friend .status{font-size:14px;color:var(--status)}
+.friend time{font-size:13px;color:#6e6e6e;font-variant-numeric:tabular-nums}
 </style>
 <div class="steam friends">
-{{range .Data}}{{$together := .Game.ID}}<section><h3>{{if $together}}{{with index $.Pictures .Game.Icon}}<span class="icon" style="background-image:url('{{.}}')"></span>{{end}}{{end}}{{.Title}}<em>({{len .Friends}})</em></h3>
-{{range .Friends}}<div class="friend {{.Look}}">{{if and .Game.ID (not $together)}}{{with index $.Pictures .Game.Icon}}<span class="icon" style="background-image:url('{{.}}')"></span>{{end}}{{end}}<div class="avatar"><span{{with index $.Pictures .Avatar}} style="background-image:url('{{.}}')"{{end}}></span></div><div class="text">{{template "name" .}}<div class="status">{{.Status}}</div></div>{{with .Played}}<time>{{.}}</time>{{end}}</div>
+{{range .Data}}{{$together := .Game.ID}}<section><h3>{{if $together}}{{with index $.Pictures .Game.Icon}}<span class="icon"{{template "picture" .}}></span>{{end}}{{end}}{{.Title}}{{if not (index .Friends 0).Game.ID}}<em>({{len .Friends}})</em>{{end}}</h3>
+{{range .Friends}}<div class="friend {{.Look}}">{{if .Game.ID}}<span class="icon"{{if not $together}}{{template "picture" index $.Pictures .Game.Icon}}{{end}}></span>{{end}}<div class="avatar"><span{{template "picture" index $.Pictures .Avatar}}></span></div><div class="text"><div class="name">{{template "name" .}} <sup>z<sup>z<sup>z</sup></sup></sup></div><div class="status">{{.Status}}</div></div>{{with .Played}}<time>{{.}}</time>{{end}}</div>
 {{end}}</section>
 {{end}}</div>{{end}}
 `))

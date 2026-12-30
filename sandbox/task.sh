@@ -51,7 +51,8 @@ if [ -d /src ]; then
 	if [ -n "${TASK_BASE:-}" ]; then
 		base="origin/${TASK_BASE}"
 	else
-		base=$(default_branch .)
+		# 从 /src 上次从远端取到的提交开始，本地还没推送的提交不能混进任务的 PR。
+		base=$(git -C /src rev-parse --verify --quiet "$(default_branch /src)") || base=$(default_branch .)
 	fi
 elif [ -n "${TASK_TARGET:-}" ]; then
 	git -c protocol.allow=never -c protocol.https.allow=always clone --quiet -- "${TASK_TARGET}" /workspace/repo >&2 || fail "克隆 ${TASK_TARGET} 失败"

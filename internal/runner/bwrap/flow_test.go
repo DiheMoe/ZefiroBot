@@ -137,6 +137,8 @@ func startRunner(t *testing.T, task api.Task, message *api.Message, before func(
 	}
 	git(t, "init", "--quiet", "--initial-branch", "master", repo)
 	git(t, "-C", repo, "commit", "--quiet", "--allow-empty", "-m", "chore: 起点")
+	git(t, "-C", repo, "update-ref", "refs/remotes/origin/master", "HEAD")
+	git(t, "-C", repo, "commit", "--quiet", "--allow-empty", "-m", "feat: 还没推送的改动")
 	git(t, "init", "--quiet", "--initial-branch", "main", library)
 	git(t, "-C", library, "commit", "--quiet", "--allow-empty", "-m", "chore: 库的起点")
 	git(t, "-C", library, "switch", "--quiet", "--create", "feat/x")

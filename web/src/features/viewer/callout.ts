@@ -1,4 +1,6 @@
-import type { MarkdownIt, StateCore } from 'markdown-it'
+import type { MarkdownIt, StateBlock, StateCore, Token } from 'markdown-it'
+import { closingLine, colonOpen, lineText, tokenizeInside } from './containers'
+import { pushDetails } from './safe-html'
 
 type CalloutKind = 'note' | 'tip' | 'important' | 'warning' | 'caution'
 
@@ -36,33 +38,64 @@ const callouts: Record<string, { kind: CalloutKind, label: string }> = {
 
 const calloutHeader = new RegExp(`^\\[!(${Object.keys(callouts).join('|')})\\](?:[ \\t]([^\\n]*))?(?:\\n|$)`, 'i')
 
+function colonContainer(state: StateBlock, startLine: number, endLine: number, silent: boolean): boolean {
+  if (state.sCount[startLine] - state.blkIndent >= 4)
+    return false
+  const open = colonOpen.exec(lineText(state, startLine))
+  const close = open ? closingLine(state, startLine, endLine) : -1
+  if (!open || close === -1)
+    return false
+  if (silent)
+    return true
+
+  const name = open[2].toLowerCase()
+  if (name === 'details') {
+    pushDetails(state, startLine, close + 1, open[3] ?? '详情', () => tokenizeInside(state, startLine + 1, close))
+    return true
+  }
+  const { kind, label } = callouts[name]
+  const token = state.push('callout_open', 'aside', 1)
+  token.map = [startLine, close + 1]
+  token.meta = { kind, title: open[3] ?? label } satisfies CalloutMeta
+  tokenizeInside(state, startLine + 1, close)
+  state.push('callout_close', 'aside', -1)
+  state.line = close + 1
+  return true
+}
+
 function markCallouts(state: StateCore): void {
-  const tokens = state.tokens
-  for (let i = 0; i < tokens.length; i++) {
-    const [open, paragraphOpen, inline] = tokens.slice(i, i + 3)
-    if (open.type !== 'blockquote_open' || paragraphOpen.type !== 'paragraph_open')
+  const kept: Token[] = []
+  const quotes: boolean[] = []
+  for (let i = 0; i < state.tokens.length; i++) {
+    const token = state.tokens[i]
+    kept.push(token)
+    if (token.type === 'blockquote_close' && quotes.pop()) {
+      token.type = 'callout_close'
+      token.tag = 'aside'
+    }
+    if (token.type !== 'blockquote_open')
       continue
-    const match = calloutHeader.exec(inline.content)
+    const inline = state.tokens[i + 1].type === 'paragraph_open' ? state.tokens[i + 2] : null
+    const match = inline && calloutHeader.exec(inline.content)
+    quotes.push(match !== null)
     if (!match)
       continue
-    const close = tokens.slice(i).find(token => token.type === 'blockquote_close' && token.level === open.level)!
 
     const { kind, label } = callouts[match[1].toLowerCase()]
-    open.type = 'callout_open'
-    open.tag = 'aside'
-    open.meta = { kind, title: match[2]?.trim() || label } satisfies CalloutMeta
-    close.type = 'callout_close'
-    close.tag = 'aside'
-
+    token.type = 'callout_open'
+    token.tag = 'aside'
+    token.meta = { kind, title: match[2]?.trim() || label } satisfies CalloutMeta
     const remaining = inline.content.slice(match[0].length)
     if (remaining.trim() === '')
-      tokens.splice(i + 1, 3)
+      i += 3
     else
       inline.content = remaining
   }
+  state.tokens = kept
 }
 
 export function callout(md: MarkdownIt): void {
+  md.block.ruler.before('fence', 'colon_container', colonContainer, { alt: ['paragraph', 'reference', 'blockquote', 'list'] })
   md.core.ruler.after('block', 'callout', markCallouts)
   md.renderer.rules.callout_open = (tokens, idx) => {
     const { kind, title } = tokens[idx].meta as unknown as CalloutMeta

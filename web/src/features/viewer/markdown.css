@@ -2,11 +2,11 @@
   font-size: 16px;
   line-height: 1.75;
   overflow-wrap: break-word;
+  /* 原文里的 HTML 可以写得很宽，不能撑宽整个页面。 */
+  overflow-x: auto;
 }
-.markdown > :first-child { margin-top: 0; }
-.markdown > :last-child { margin-bottom: 0; }
 
-.markdown :is(p, ul, ol, blockquote, hr, figure, aside, details, .code-block, .table-scroll, .katex-block) {
+.markdown :is(p, ul, ol, dl, blockquote, hr, figure, aside, details, .code-block, .table-scroll, .katex-block) {
   margin: 0 0 1em;
 }
 .markdown :is(h1, h2, h3, h4, h5, h6) {
@@ -23,6 +23,8 @@
   padding-bottom: 0.3em;
   border-bottom: 1px solid var(--color-gray-400);
 }
+:is(.markdown, .markdown blockquote, .callout-body) > :first-child { margin-top: 0; }
+:is(.markdown, .markdown blockquote, .callout-body) > :last-child { margin-bottom: 0; }
 
 .markdown :is(ul, ol) { padding-left: 1.6em; }
 .markdown ul { list-style: disc; }
@@ -33,6 +35,14 @@
 .markdown li > :is(ul, ol, p) { margin: 0.25em 0 0; }
 .markdown .contains-task-list { list-style: none; padding-left: 0.2em; }
 .markdown .task-list-item-checkbox { margin: 0 0.5em 0.2em 0; vertical-align: middle; }
+
+.markdown dt { font-weight: 600; }
+.markdown dt:not(:first-child) { margin-top: 0.6em; }
+.markdown dd {
+  margin: 0.2em 0 0.5em 1.25em;
+  padding-left: 0.75em;
+  border-left: 2px solid var(--color-gray-400);
+}
 
 .markdown a {
   color: var(--color-blue-900);
@@ -75,6 +85,10 @@
   font-size: 0.875em;
   overflow-wrap: anywhere;
 }
+.markdown :is(code, mark) {
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
 
 .code-block {
   overflow: hidden;
@@ -85,13 +99,20 @@
 .code-bar {
   display: flex;
   align-items: center;
+  gap: 10px;
   padding: 4px 4px 4px 12px;
   border-bottom: 1px solid var(--color-gray-400);
   color: var(--color-gray-900);
   font-family: var(--font-mono);
   font-size: 12px;
 }
+.code-title {
+  color: var(--color-gray-1000);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
 .code-copy {
+  flex: none;
   margin-left: auto;
   padding: 2px 10px;
   border-radius: 6px;
@@ -100,12 +121,43 @@
 /* Shiki 把浅色主题的颜色写在 style 属性里，深色主题的颜色放在 --shiki-dark 变量里，所以要用 !important 盖过 style 属性。 */
 .code-block pre {
   margin: 0;
-  padding: 12px 14px;
+  padding: 12px 0;
   overflow-x: auto;
   background: transparent !important;
   font-family: var(--font-mono);
   font-size: 13.5px;
   line-height: 1.6;
+}
+/* 按最长的一行定宽度，横向滚动时每行的底色才是完整的。 */
+.code-block code {
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  min-width: 100%;
+}
+.code-block .line {
+  min-height: 1.6em;
+  padding: 0 14px;
+}
+.numbered .line::before {
+  content: attr(data-line);
+  display: inline-block;
+  min-width: 3ch;
+  margin-right: 1.5ch;
+  color: var(--color-gray-900);
+  text-align: right;
+}
+.line-highlight {
+  background: color-mix(in srgb, var(--color-blue-700) 14%, transparent);
+  box-shadow: inset 3px 0 0 var(--color-blue-700);
+}
+.line-add {
+  background: rgb(16 185 129 / 0.16);
+  box-shadow: inset 3px 0 0 #10b981;
+}
+.line-del {
+  background: rgb(239 68 68 / 0.16);
+  box-shadow: inset 3px 0 0 #ef4444;
 }
 /* 什么时候用深色要和 style.css 里 color-scheme 的规则一样，否则代码的颜色和页面的底色对不上。 */
 @media (prefers-color-scheme: dark) {
@@ -181,7 +233,6 @@
   color: var(--callout);
   font-weight: 600;
 }
-.callout-body > :last-child { margin-bottom: 0; }
 
 .markdown details {
   padding: 0 14px;

@@ -1,3 +1,4 @@
+import type { ShikiTransformer } from 'shiki/core'
 import type { BundledLanguage } from 'shiki/langs'
 import { createHighlighterCoreSync } from 'shiki/core'
 import { createJavaScriptRegexEngine } from 'shiki/engine/javascript'
@@ -17,13 +18,30 @@ function isBundled(language: string): language is BundledLanguage {
   return Object.hasOwn(bundledLanguages, language)
 }
 
-// 某个语言加载失败时，它的代码块按纯文本显示，不影响整篇原文。
-export async function loadLanguages(languages: string[]): Promise<void> {
-  const wanted = [...new Set(languages)].filter(isBundled)
-  await Promise.allSettled(wanted.map(language => highlighter.loadLanguage(bundledLanguages[language])))
+// Shiki 不会自动加载代码里嵌的别的语言，比如 Vue 里的 lang="ts"。
+const embedded = /(?:^[ \t>*+\-\d.]*(?:`{3,}|~{3,})[ \t]*|\blang[ \t]*=[ \t]*["'{]?|\[source,[ \t]*|\\begin\{minted\}\{|^[ \t]*:)([a-z][\w+#-]*)/gim
+
+async function loadLanguage(language: BundledLanguage, code: string): Promise<void> {
+  const { default: grammars } = await bundledLanguages[language]()
+  await highlighter.loadLanguage(grammars)
+  if (!grammars.at(-1)?.embeddedLangsLazy?.length)
+    return
+  const inside = [...code.matchAll(embedded)].map(match => match[1].toLowerCase()).filter(isBundled)
+  await Promise.allSettled([...new Set(inside)].map(name => highlighter.loadLanguage(bundledLanguages[name])))
 }
 
-export function highlight(code: string, language: string): string {
+// 某个语言加载失败时，它的代码块按纯文本显示，不影响整篇原文。
+export async function loadLanguages(blocks: { language: string, code: string }[]): Promise<void> {
+  await Promise.allSettled(blocks.map(({ language, code }) => isBundled(language) ? loadLanguage(language, code) : undefined))
+}
+
+export function highlight(code: string, language: string, transformer: ShikiTransformer): string {
   const lang = highlighter.getLoadedLanguages().includes(language) ? language : 'text'
-  return highlighter.codeToHtml(code, { lang, themes: { light: 'github-light', dark: 'github-dark' } })
+  return highlighter.codeToHtml(code, {
+    lang,
+    themes: { light: 'github-light', dark: 'github-dark' },
+    // github-dark 的注释在深色底上看不清。
+    colorReplacements: { 'github-dark': { '#6a737d': '#8b949e' } },
+    transformers: [transformer],
+  })
 }

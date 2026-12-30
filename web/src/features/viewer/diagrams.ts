@@ -1,4 +1,6 @@
 import type { EChartsOption } from 'echarts'
+import type { MermaidConfig } from 'mermaid'
+import { chartTheme, diagramPalette, mermaidTheme } from './diagram-theme'
 
 interface DrawSession {
   active: boolean
@@ -23,27 +25,41 @@ function show(figure: HTMLElement, output: HTMLElement, drawing: DrawSession): (
   return revert
 }
 
+function choosesTheme(source: string): boolean {
+  const settings = /^\s*---[ \t]*\n([\s\S]*?)\n---/.exec(source)?.[1] ?? ''
+  return /%%\{\s*init(?:ialize)?\s*:[^%]*\btheme/.test(source) || /\btheme(?:Variables)?\s*:/.test(settings)
+}
+
 async function drawMermaid(figures: HTMLElement[], dark: boolean, drawing: DrawSession): Promise<void> {
   const { default: mermaid } = await import('mermaid')
-  mermaid.initialize({
-    startOnLoad: false,
-    securityLevel: 'strict',
-    suppressErrorRendering: true,
-    theme: dark ? 'dark' : 'default',
-    fontFamily: 'sans-serif',
-    htmlLabels: false,
-    // Mermaid 12 默认用 ELK 排版，每张流程图都要多下载约 450 KB。
-    // 所以改回 Mermaid 11 的默认值 dagre，zfolio 用的就是 Mermaid 11。
-    // 其余几项也改回 Mermaid 11 的外观和尺寸，padding 照 zfolio 的设。
-    layout: 'dagre',
-    look: 'classic',
-    flowchart: { padding: 16, minNodeWidth: 0, wrappingWidth: 200 },
-    state: { minNodeWidth: 0 },
-  })
+  const palette = diagramPalette(dark)
+  const { fontFamily } = getComputedStyle(figures[0])
+  const pageTheme: MermaidConfig = {
+    theme: 'base',
+    themeVariables: mermaidTheme(palette, fontFamily),
+    // 默认的底色是半透明的，连线会从文字后面透出来。
+    themeCSS: `.edgeLabel rect, .edgeLabel .background { opacity: 1; fill: ${palette.surface} !important; }`,
+  }
   for (const figure of figures) {
     const id = `mermaid-${nextMermaidId++}`
+    const source = sourceOf(figure).textContent
+    mermaid.initialize({
+      startOnLoad: false,
+      securityLevel: 'strict',
+      suppressErrorRendering: true,
+      fontFamily,
+      htmlLabels: false,
+      // Mermaid 12 默认用 ELK 排版，每张流程图都要多下载约 450 KB。
+      // 所以改回 Mermaid 11 的默认值 dagre，zfolio 用的就是 Mermaid 11。
+      // 其余几项也改回 Mermaid 11 的外观和尺寸，padding 照 zfolio 的设。
+      layout: 'dagre',
+      look: 'classic',
+      flowchart: { padding: 16, minNodeWidth: 0, wrappingWidth: 200 },
+      state: { minNodeWidth: 0 },
+      ...(choosesTheme(source) ? { theme: dark ? 'dark' : 'default' } : pageTheme),
+    })
     try {
-      const { svg } = await mermaid.render(id, sourceOf(figure).textContent)
+      const { svg } = await mermaid.render(id, source)
       if (!drawing.active)
         return
       const output = document.createElement('div')
@@ -122,9 +138,6 @@ function takeHeight(option: Record<string, unknown>): number {
   return typeof height === 'number' && height >= 160 && height <= 1200 ? height : 340
 }
 
-// chartColors 加上 drawCharts 里按深浅色切换的首色，和 zfolio 的 light、dark 两套配色一样，否则网页和图片里的图表颜色不同。
-const chartColors = ['#0ea5e9', '#10b981', '#f59e0b', '#ec4899', '#8b5cf6']
-
 // zfolio 用的是 ECharts 5，ECharts 6 换了默认的位置、大小和热力图的颜色，所以在这里改回去。
 // 网页不能也装 ECharts 5，因为它有跨站脚本漏洞，6.1 才修好。
 const chartDefaults = {
@@ -136,10 +149,22 @@ const chartDefaults = {
   radar: { radius: '75%' },
 }
 
+function tightGrid(option: Record<string, unknown>): Record<string, unknown> {
+  const [legend] = [option.legend].flat()
+  const horizontal = !isObject(legend) || legend.orient !== 'vertical'
+  if (option.grid !== undefined || !(option.xAxis ?? option.yAxis) || option.visualMap || option.timeline || !horizontal)
+    return {}
+  const legendBelow = isObject(legend) && (legend.bottom !== undefined || legend.top === 'bottom')
+  const top = option.title || (legend && !legendBelow) ? 56 : 20
+  const bottom = option.dataZoom ? 60 : legendBelow ? 40 : 8
+  return { grid: { left: 6, right: 16, top, bottom, outerBoundsMode: 'same' } }
+}
+
 async function drawCharts(figures: HTMLElement[], dark: boolean, drawing: DrawSession): Promise<void> {
-  const [echarts, { default: darkTheme }] = await Promise.all([import('echarts'), import('echarts/lib/theme/dark.js')])
+  const echarts = await import('echarts')
   if (!drawing.active)
     return
+  const theme = echarts.util.merge(echarts.util.clone(chartDefaults), chartTheme(diagramPalette(dark), getComputedStyle(figures[0]).fontFamily))
   for (const figure of figures) {
     const option = parseChartOption(sourceOf(figure).textContent)
     if (!option)
@@ -148,9 +173,9 @@ async function drawCharts(figures: HTMLElement[], dark: boolean, drawing: DrawSe
     output.className = 'diagram-output'
     output.style.height = `${takeHeight(option)}px`
     const revert = show(figure, output, drawing)
-    const chart = echarts.init(output, echarts.util.merge(echarts.util.clone(chartDefaults), dark ? darkTheme : {}))
+    const chart = echarts.init(output, theme)
     try {
-      chart.setOption({ backgroundColor: 'transparent', color: [dark ? '#38bdf8' : '#2563eb', ...chartColors], ...option } as EChartsOption)
+      chart.setOption({ ...option, ...tightGrid(option) } as EChartsOption)
       if (chart.getZr().storage.getDisplayList(true).length === 0)
         throw new Error('图表是空的')
     }

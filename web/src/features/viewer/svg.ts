@@ -5,7 +5,9 @@ const startsWithSvg = /^<svg(?=[\s/>])/i
 // 返回开头的 <svg> 元素的长度，没有写完时返回 -1。
 function svgLength(source: string): number {
   let depth = 0
-  for (const tag of source.matchAll(/<svg(?=[\s/>])[^<>]*>|<\/svg\s*>/gi)) {
+  for (const tag of source.matchAll(/<!--[\s\S]*?(?:-->|$)|<svg(?=[\s/>])[^<>]*>|<\/svg\s*>/gi)) {
+    if (tag[0].startsWith('<!'))
+      continue
     if (tag[0].startsWith('</'))
       depth--
     else if (!tag[0].endsWith('/>'))

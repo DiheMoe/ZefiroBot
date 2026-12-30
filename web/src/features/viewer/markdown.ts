@@ -7,10 +7,13 @@ import sup from 'markdown-it-sup'
 import taskLists from 'markdown-it-task-lists'
 import { callout } from './callout'
 import { cjkEmphasis } from './cjk-emphasis'
-import { highlight, loadLanguages } from './highlighter'
+import { codeBlock, parseFence } from './code-fence'
+import { definitionList } from './definition-list'
+import { loadLanguages } from './highlighter'
 import { latexMath } from './latex-math'
 import { safeHtml } from './safe-html'
 import { drawSvg, svg } from './svg'
+import { underline } from './underline'
 import '@mdit/plugin-katex/mhchem'
 
 const diagrams = new Map([
@@ -20,10 +23,6 @@ const diagrams = new Map([
 ])
 
 const svgLanguages = new Set(['svg', 'xml', 'html'])
-
-function fenceLanguage(info: string): string {
-  return info.trim().split(/\s+/)[0].toLowerCase()
-}
 
 function createMarkdown() {
   const md = new MarkdownIt({ html: false, linkify: true })
@@ -36,16 +35,14 @@ function createMarkdown() {
 
   md.renderer.rules.fence = (tokens, idx) => {
     const { info, content } = tokens[idx]
-    const language = fenceLanguage(info)
-    const diagram = diagrams.get(language)
+    const fence = parseFence(info)
+    const diagram = diagrams.get(fence.language)
     if (diagram)
       return `<figure class="diagram" data-diagram="${diagram}"><pre class="diagram-source">${escapeHtml(content)}</pre></figure>\n`
-    const drawing = svgLanguages.has(language) ? drawSvg(content) : null
+    const drawing = svgLanguages.has(fence.language) ? drawSvg(content) : null
     if (drawing)
       return drawing
-    const label = language && language !== 'text' && language !== 'plaintext' ? `<span>${escapeHtml(language)}</span>` : ''
-    const code = highlight(content.replace(/\n$/, ''), language)
-    return `<div class="code-block"><div class="code-bar">${label}<button type="button" class="code-copy">复制</button></div>${code}</div>\n`
+    return codeBlock(content, fence, escapeHtml)
   }
 
   // 外链图片不加载，只显示成链接，因为加载会把读者的 IP 告诉图片所在的网站。
@@ -65,9 +62,11 @@ function createMarkdown() {
   md.use(katex, { mathFence: true })
   md.use(latexMath)
   md.use(cjkEmphasis)
+  md.use(underline)
   md.use(svg)
   md.use(safeHtml)
   md.use(callout)
+  md.use(definitionList)
   md.use(footnote)
   md.use(taskLists, { enabled: false, label: false })
   md.use(sub)
@@ -81,6 +80,6 @@ export async function renderMarkdown(source: string): Promise<string> {
   const md = createMarkdown()
   const env = {}
   const tokens = md.parse(source, env)
-  await loadLanguages(tokens.filter(token => token.type === 'fence').map(token => fenceLanguage(token.info)))
+  await loadLanguages(tokens.filter(token => token.type === 'fence').map(token => ({ language: parseFence(token.info).language, code: token.content })))
   return md.renderer.render(tokens, md.options, env)
 }

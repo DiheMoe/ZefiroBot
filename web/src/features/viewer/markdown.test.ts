@@ -23,9 +23,13 @@ graph TD
 \`\`\`
 
 <svg width="100></svg>
+
+<div style="color: red; position: fixed; background: url(https://example.com/a.png)">容器</div>
+
+<div style="color: red" onclick="alert(9)">带事件</div>
 `
 
-it('keeps raw HTML as text, also inside chart options, shows complete SVG only as an image, and passes diagram sources through', async () => {
+it('keeps unsafe HTML as text and drops unsafe styles, also inside chart options, shows complete SVG only as an image, and passes diagram sources through', async () => {
   const root = document.createElement('div')
   root.innerHTML = await renderMarkdown(sample)
 
@@ -44,6 +48,7 @@ it('keeps raw HTML as text, also inside chart options, shows complete SVG only a
   expect(root.textContent).toContain('<script>alert(1)</script>')
   expect(root.textContent).toContain('<img src=x onerror=alert(2)>')
   expect(root.textContent).toContain('<svg width="100></svg>')
+  expect([...root.querySelectorAll('div[style]')].map(element => element.outerHTML)).toEqual(['<div style="color: red">容器</div>'])
 })
 
 it('removes toolboxes and non-web links at any depth of a chart option', () => {

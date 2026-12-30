@@ -31,7 +31,7 @@ function closingDollar(src: string, open: number, max: number): number {
   return -1
 }
 
-function runEnd(src: string, start: number, max: number): number {
+export function runEnd(src: string, start: number, max: number): number {
   let end = start
   while (end < max && src[end] === src[start])
     end++

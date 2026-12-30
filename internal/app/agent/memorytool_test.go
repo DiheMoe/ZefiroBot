@@ -37,6 +37,7 @@ func TestMemoriesAreWrittenFromTheRequestersOwnWordsAndNothingElseTheModelHasRea
 		{name: "others chat", chat: injected, asked: []message{{member, own, ""}}, batches: [][]rules.ToolUse{{update("")}}},
 		{name: "the message quotes someone", asked: []message{{member, own, injected}}, batches: [][]rules.ToolUse{{update("")}}},
 		{name: "the message asks to keep what it quotes", asked: []message{{member, own, "每周五开黑"}}, batches: [][]rules.ToolUse{{update("")}}, refers: true, shown: "每周五开黑"},
+		{name: "the model describes a picture nobody sent", asked: []message{{member, own, "每周五开黑"}}, batches: [][]rules.ToolUse{{use("c1", rules.UpdateMemoryTool, `{"picture":"`+injected+`"}`)}}, refers: true, shown: "每周五开黑"},
 		{name: "the answer has read a page", asked: []message{{member, own, ""}}, batches: [][]rules.ToolUse{{use("f1", rules.WebFetchTool, `{"url":"`+page+`"}`)}, {update("")}}},
 		{name: "someone else asks at the same time", asked: []message{{member, own, ""}, {other, injected, ""}}, batches: [][]rules.ToolUse{{byMember}}},
 		{name: "the model asks twice at once", asked: []message{{member, own, ""}}, batches: [][]rules.ToolUse{{update(""), use("c2", rules.UpdateMemoryTool, `{}`)}}},

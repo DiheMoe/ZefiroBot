@@ -25,8 +25,11 @@ func (l *loop) updateMemoryTool() plugin.Tool {
 	return plugin.Tool{
 		Name: rules.UpdateMemoryTool,
 		Description: "按用户说的话改长期记忆。他想让你以后一直记得、改掉或者忘掉一件事时调用，不管他怎么说，例如“我不吃辣，别忘了”“不对，是周六”“这个不用记了”，不要让他发命令。只是随口聊到时不要调用。" +
-			"内容由程序从他自己说的话里整理，几件事也只调用一次，结果说改了才能告诉他。",
-		Params:     []plugin.Param{plugin.RequesterParam},
+			"内容由程序从他自己说的话里整理，程序看不到图片，几件事也只调用一次，结果说改了才能告诉他。",
+		Params: []plugin.Param{
+			plugin.RequesterParam,
+			{Name: "picture", Description: "他要你记的内容在他这次发的或者引用的图片里时，写图片里和他的要求有关的内容。", Type: plugin.ParamString},
+		},
 		Permission: plugin.Everyone,
 		Run:        l.updateMemory,
 	}
@@ -35,6 +38,7 @@ func (l *loop) updateMemoryTool() plugin.Tool {
 func (l *loop) updateMemory(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
 	var args struct {
 		Requester string `json:"requester"`
+		Picture   string `json:"picture"`
 	}
 	if err := json.Unmarshal(call.Args, &args); err != nil {
 		return plugin.ToolReply{}, fmt.Errorf("解析 update_memory 的参数：%w", err)
@@ -46,6 +50,9 @@ func (l *loop) updateMemory(ctx context.Context, call plugin.ToolCall) (plugin.T
 	request := l.memoryRequest(l.turnSeq, speaker.ID)
 	if len(request.Now) == 0 {
 		return toolError(nothingToReviseText), nil
+	}
+	if request.Pictured {
+		request.Picture = args.Picture
 	}
 	if !l.reserveRevision(speaker.ID) {
 		return toolError(revisedAlreadyText), nil
@@ -81,7 +88,7 @@ func (l *loop) updateMemory(ctx context.Context, call plugin.ToolCall) (plugin.T
 	if personal && call.Workspace.Kind == plugin.Private {
 		lines = append(lines, usedEverywhereText)
 	}
-	if len(done.Saved) == 0 && call.Workspace.Kind == plugin.Group {
+	if len(done.Forgotten) > 0 && call.Workspace.Kind == plugin.Group {
 		lines = append(lines, privateOnlyKeptText)
 	}
 	return plugin.ToolReply{Text: strings.Join(lines, "\n"), Error: !changed}, nil

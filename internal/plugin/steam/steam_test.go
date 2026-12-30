@@ -85,11 +85,15 @@ type fakeSubscriptions struct {
 	Subscriptions
 	players   []Player
 	followers []Follower
+	group     []Subscription
 }
 
 func (f fakeSubscriptions) Players(context.Context) ([]Player, error) { return f.players, nil }
 func (f fakeSubscriptions) Followers(context.Context, []int64) ([]Follower, error) {
 	return f.followers, nil
+}
+func (f fakeSubscriptions) InGroup(context.Context, string) ([]Subscription, error) {
+	return slices.Clone(f.group), nil
 }
 func (f fakeSubscriptions) Record(context.Context, time.Time, []int64, []Player) error { return nil }
 
@@ -146,6 +150,30 @@ func TestAccountsAreReadFromLinksIDsAndFriendCodes(t *testing.T) {
 	for _, text := range []string{"", "昵称", "https://steamcommunity.com/profiles/abc", "https://example.com/id/some_one", "123456789012345"} {
 		if got, ok := parseRef(text); ok {
 			t.Errorf("parseRef(%q) = %+v, want a refusal", text, got)
+		}
+	}
+}
+
+func TestGluedSubscriptionCommandsLeaveChatAlone(t *testing.T) {
+	subs := fakeSubscriptions{group: []Subscription{{Remark: "猫猫", Player: Player{ID: 76561198000000001, Name: "大猫"}}}}
+	commands := New(fakeClient{}, subs, nil, slog.New(slog.DiscardHandler)).Commands
+	tests := []struct {
+		command, args string
+		want          bool
+	}{
+		{"添加steam订阅", "https://steamcommunity.com/profiles/76561198000000001/", true},
+		{"添加steam订阅", "https://steamcommunity.com/profiles/76561198000000001/ 猫猫", true},
+		{"添加steam订阅", "了吗", false},
+		{"删除steam订阅", "猫猫", true},
+		{"删除steam订阅", "大猫", true},
+		{"删除steam订阅", "https://steamcommunity.com/profiles/76561198000000001", true},
+		{"删除steam订阅", "了吗", false},
+	}
+	for _, tt := range tests {
+		i := slices.IndexFunc(commands, func(c plugin.Command) bool { return slices.Contains(c.Names, tt.command) })
+		got, err := commands[i].Kind.Recognizer()(t.Context(), plugin.Call{Args: tt.args})
+		if err != nil || got != tt.want {
+			t.Errorf("%s%s = %t, %v, want %t", tt.command, tt.args, got, err, tt.want)
 		}
 	}
 }

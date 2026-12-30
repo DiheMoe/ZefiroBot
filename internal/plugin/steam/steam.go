@@ -131,8 +131,8 @@ func New(client Client, subs Subscriptions, messenger plugin.Messenger, logger *
 		CheckAPIKey: client.CheckAPIKey,
 		Commands: []plugin.Command{
 			{Names: []string{"谁在玩游戏"}, Permission: plugin.Everyone, Kind: plugin.RecognizableArgs(isEveryone), Run: s.showPlayers},
-			{Names: []string{"添加steam订阅", "添加Steam订阅"}, Permission: plugin.Everyone, Run: s.add},
-			{Names: []string{"删除steam订阅", "删除Steam订阅"}, Permission: plugin.Everyone, Run: s.remove},
+			{Names: []string{"添加steam订阅", "添加Steam订阅"}, Permission: plugin.Everyone, Kind: plugin.RecognizableArgs(isAccount), Run: s.add},
+			{Names: []string{"删除steam订阅", "删除Steam订阅"}, Permission: plugin.Everyone, Kind: plugin.RecognizableArgs(s.isSubscription), Run: s.remove},
 			{Names: []string{"steam订阅列表", "Steam订阅列表"}, Permission: plugin.Everyone, Kind: plugin.NoArgs, Run: s.list},
 		},
 		Tools: []plugin.Tool{{
@@ -171,6 +171,12 @@ func parseRef(s string) (Ref, bool) {
 		return Ref{}, false
 	}
 	return Ref{Vanity: s}, linked != "profiles" && vanityName.MatchString(s)
+}
+
+func isAccount(_ context.Context, call plugin.Call) (bool, error) {
+	account, _, _ := strings.Cut(call.Args, " ")
+	_, ok := parseRef(account)
+	return ok, nil
 }
 
 func (s *service) add(ctx context.Context, call plugin.Call) (plugin.Reply, error) {
@@ -229,6 +235,18 @@ func (s *service) add(ctx context.Context, call plugin.Call) (plugin.Reply, erro
 	return plugin.Reply{Text: toastText(rows), HTML: s.toastHTML(ctx, rows)}, nil
 }
 
+func (s *service) isSubscription(ctx context.Context, call plugin.Call) (bool, error) {
+	subs, err := s.subs.InGroup(ctx, call.Workspace.ID)
+	return len(matching(subs, call.Args)) > 0, err
+}
+
+func matching(subs []Subscription, account string) []Subscription {
+	ref, _ := parseRef(account)
+	return slices.DeleteFunc(subs, func(sub Subscription) bool {
+		return sub.Player.ID != ref.ID && !strings.EqualFold(sub.Remark, account) && !strings.EqualFold(sub.Player.Name, account)
+	})
+}
+
 func (s *service) remove(ctx context.Context, call plugin.Call) (plugin.Reply, error) {
 	if call.Args == "" {
 		return plugin.Reply{Text: deleteUsage}, nil
@@ -237,10 +255,7 @@ func (s *service) remove(ctx context.Context, call plugin.Call) (plugin.Reply, e
 	if err != nil {
 		return plugin.Reply{}, err
 	}
-	ref, _ := parseRef(call.Args)
-	matched := slices.DeleteFunc(subs, func(sub Subscription) bool {
-		return sub.Player.ID != ref.ID && !strings.EqualFold(sub.Remark, call.Args) && !strings.EqualFold(sub.Player.Name, call.Args)
-	})
+	matched := matching(subs, call.Args)
 	switch len(matched) {
 	case 0:
 		return plugin.Reply{Text: "没有找到这个订阅，发送“steam订阅列表”查看"}, nil

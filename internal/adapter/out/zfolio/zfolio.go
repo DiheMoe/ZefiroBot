@@ -26,7 +26,7 @@ const (
 
 	// 手机屏幕是 3 倍密度，图都按 3 倍输出，点开放大字也是锐利的。
 	// 调大 scale 或 singleMaxHeight 时，Compose 和 Helm chart 给 render 的 1 GB 内存也要跟着加，因为截图越大 Chromium 占的内存越多。
-	// 实测 zfolio 8af7360 连续画 12 张约 5250 个 CSS 像素高的单张图，容器上限 768 MB 时都因为内存不够被杀掉，1 GB 时都成功。
+	// 实测 zfolio 0.4.0 连续画 12 张约 5250 个 CSS 像素高的单张图，容器上限 768 MB 时都因为内存不够被杀掉，1 GB 时都成功。
 	scale            = 3
 	singleMaxHeight  = 6500
 	defaultTemplate  = "brief"
@@ -139,7 +139,7 @@ type renderResponse struct {
 	} `json:"pages"`
 }
 
-// zfolio 0.3.0 还把 xml、html 代码块里的 SVG 以及正文里直接写的 <svg> 画成图，render.IsDiagram 不认它们，因为 Agent 的提示让模型把 SVG 写在 svg 代码块里。
+// zfolio 还把 xml、html 代码块里的 SVG 以及正文里直接写的 <svg> 画成图，render.IsDiagram 不认它们，因为 Agent 的提示让模型把 SVG 写在 svg 代码块里。
 func (c *Client) Document(ctx context.Context, theme render.Theme, doc render.Document, format render.Format) ([]byte, error) {
 	if theme.Template == "" {
 		theme.Template = defaultTemplate

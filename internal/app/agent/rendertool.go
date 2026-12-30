@@ -33,7 +33,7 @@ func (l *loop) renderTools() []plugin.Tool {
 	return []plugin.Tool{
 		{
 			Name:        rules.RenderMarkdownTool,
-			Description: "把 Markdown 排成一张图。回答里有表格或者图时本来就会画成图片，所以只在用户要做成图片或者指定样式时用。能用 mermaid、svg 和 echarts 代码块，echarts 里写 JSON 配置，不能写函数。",
+			Description: "把 Markdown 排成一张图。回答里有表格或者图时本来就会画成图片，所以只在用户要做成图片或者指定样式时用。能用 mermaid、svg 和 echarts 代码块，echarts 里写 JSON 配置，不能写函数。还能用 ::: tip 这样的提示框、定义列表和带 style 的 HTML 标签。",
 			Params: []plugin.Param{
 				{Name: "markdown", Description: "正文。" + embedText, Type: plugin.ParamString, Required: true},
 				{Name: "title", Description: "标题。", Type: plugin.ParamString},

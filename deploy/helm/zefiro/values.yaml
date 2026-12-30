@@ -63,7 +63,7 @@ web:
 # 渲染服务相关
 render:
   enabled: false                                # 是否部署渲染服务 zfolio
-  image: ghcr.io/dihemoe/zfolio:0.3.0           # zfolio 的镜像
+  image: ghcr.io/dihemoe/zfolio:0.4.0           # zfolio 的镜像
   resources:
     requests:
       cpu: 100m

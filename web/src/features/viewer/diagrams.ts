@@ -1,4 +1,4 @@
-import type { EChartsOption } from 'echarts'
+import type { ECharts, EChartsOption } from 'echarts'
 import type { MermaidConfig } from 'mermaid'
 import { chartTheme, diagramPalette, mermaidTheme } from './diagram-theme'
 
@@ -52,7 +52,8 @@ async function drawMermaid(figures: HTMLElement[], dark: boolean, drawing: DrawS
       // Mermaid 12 默认用 ELK 排版，每张流程图都要多下载约 450 KB。
       // 所以改回 Mermaid 11 的默认值 dagre，zfolio 用的就是 Mermaid 11。
       // 其余几项也改回 Mermaid 11 的外观和尺寸，padding 照 zfolio 的设。
-      layout: 'dagre',
+      // 思维导图用 dagre 会排成很宽的一棵树，手机上放不下。
+      layout: /^\s*mindmap\s*$/m.test(source) ? 'cose-bilkent' : 'dagre',
       look: 'classic',
       flowchart: { padding: 16, minNodeWidth: 0, wrappingWidth: 200 },
       state: { minNodeWidth: 0 },
@@ -65,11 +66,11 @@ async function drawMermaid(figures: HTMLElement[], dark: boolean, drawing: DrawS
       const output = document.createElement('div')
       output.className = 'diagram-output'
       output.innerHTML = svg
-      // Mermaid 默认把图缩到正文的宽度，手机上字会小得看不清。
-      // 所以按原始宽度显示，放不下时和代码块一样横向滚动。
+      // Mermaid 默认把图缩到正文的宽度，手机上字会小得看不清，所以最多缩到一半，再放不下就横向滚动。
       const image = output.querySelector('svg')
-      if (image?.style.maxWidth) {
-        image.setAttribute('width', image.style.maxWidth)
+      const width = image?.style.maxWidth
+      if (width) {
+        image.style.width = `max(${width} / 2, min(${width}, 100%))`
         image.style.removeProperty('max-width')
       }
       show(figure, output, drawing)
@@ -160,6 +161,34 @@ function tightGrid(option: Record<string, unknown>): Record<string, unknown> {
   return { grid: { left: 6, right: 16, top, bottom, outerBoundsMode: 'same' } }
 }
 
+// 雷达图默认占满整个高度，最上面的指标名会和标题、图例叠在一起。
+// 标题和图例有多高要画出来才知道，所以先把雷达图缩成一点画一遍。
+function lowerRadar(chart: ECharts, option: Record<string, unknown>): Record<string, unknown> {
+  const radars = [option.radar].flat()
+  const [radar] = radars
+  const legends = [option.legend ?? []].flat().filter(legend => isObject(legend) && legend.orient !== 'vertical')
+  if (radars.length !== 1 || !isObject(radar) || radar.center !== undefined || radar.radius !== undefined || !(option.title || legends.length > 0))
+    return {}
+  chart.setOption({ ...option, legend: legends, radar: { ...radar, radius: 0, axisName: { show: false } }, animation: false } as EChartsOption)
+  const height = chart.getHeight()
+  let top = 0
+  let bottom = height - 4
+  for (const shape of chart.getZr().storage.getDisplayList(true)) {
+    if (shape.type !== 'tspan')
+      continue
+    const text = shape.getPaintRect()
+    if (text.y + text.height < height / 2 - 24)
+      top = Math.max(top, text.y + text.height + 8)
+    if (text.y > height / 2 + 24)
+      bottom = Math.min(bottom, text.y - 8)
+  }
+  if (top === 0)
+    return {}
+  const nameHeight = 32
+  const radius = Math.min(Math.min(chart.getWidth(), height) * 0.375, Math.max(40, (bottom - top) / 2 - nameHeight))
+  return { radar: { ...radar, center: ['50%', (top + bottom) / 2], radius } }
+}
+
 async function drawCharts(figures: HTMLElement[], dark: boolean, drawing: DrawSession): Promise<void> {
   const echarts = await import('echarts')
   if (!drawing.active)
@@ -175,7 +204,7 @@ async function drawCharts(figures: HTMLElement[], dark: boolean, drawing: DrawSe
     const revert = show(figure, output, drawing)
     const chart = echarts.init(output, theme)
     try {
-      chart.setOption({ ...option, ...tightGrid(option) } as EChartsOption)
+      chart.setOption({ ...option, ...tightGrid(option), ...lowerRadar(chart, option) } as EChartsOption, true)
       if (chart.getZr().storage.getDisplayList(true).length === 0)
         throw new Error('图表是空的')
     }

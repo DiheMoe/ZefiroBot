@@ -158,7 +158,7 @@ services:
     logging: *logging
 
   render:
-    image: ghcr.io/dihemoe/zfolio:0.4.0
+    image: ghcr.io/dihemoe/zfolio:0.4.1
     restart: unless-stopped
     init: true
     environment:

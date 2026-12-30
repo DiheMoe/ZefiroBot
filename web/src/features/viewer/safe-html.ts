@@ -2,12 +2,12 @@ import type { MarkdownIt, StateBlock, StateInline, Token } from 'markdown-it'
 import { afterCodeSpan } from './cjk-emphasis'
 import { blockTags, closingLine, lineStart, lineText, pushInline, tokenizeInside } from './containers'
 import { closingTagAtEnd, matchHtmlTag } from './html-tag'
-import { safeAttributes } from './safe-attributes'
+import { gaugeTags, safeAttributes } from './safe-attributes'
 
 type Attributes = NonNullable<Token['attrs']>
 
 // 只认 zfolio 认的标签和属性，否则网页和图片显示的内容不同。
-const inlineTags = new Set(['span', 'kbd', 'sup', 'sub', 'mark', 'del', 's', 'u', 'ins', 'b', 'i', 'strong', 'em', 'small', 'abbr', 'code', 'font', 'q', 'cite', 'var', 'samp', 'time', 'ruby', 'rt', 'rp'])
+const inlineTags = new Set(['span', 'kbd', 'sup', 'sub', 'mark', 'del', 's', 'u', 'ins', 'b', 'i', 'strong', 'em', 'small', 'abbr', 'code', 'font', 'q', 'cite', 'var', 'samp', 'time', 'ruby', 'rt', 'rp', ...gaugeTags])
 const codeOrTag = /`+|<\/?[a-z]/gi
 const summaryClose = /<\/summary\s*>/i
 
@@ -65,6 +65,15 @@ function safeInline(state: StateInline, silent: boolean): boolean {
       state.push(tag.name === 'br' ? 'hardbreak' : 'wbr', tag.name, 0)
     state.pos = tag.end
     return true
+  }
+  if (tag?.selfClosing && gaugeTags.has(tag.name)) {
+    const attrs = safeAttributes(tag.name, tag.attrs)
+    if (attrs && !silent) {
+      state.push('html_open', tag.name, 1).attrs = attrs
+      state.push('html_close', tag.name, -1)
+    }
+    state.pos = attrs ? tag.end : pos
+    return attrs !== null
   }
   const pair = tagPairs(state).get(pos)
   if (!pair || pair.end > posMax)

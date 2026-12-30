@@ -41,6 +41,40 @@ function mathBlock(state: StateBlock, startLine: number, endLine: number, silent
   return false
 }
 
+interface LineText {
+  end: number
+  first: number
+  last: number
+}
+
+const mathSyntax = /[\\^_=]/
+const letter = /[\p{L}\p{N}\p{Extended_Pictographic}\p{Cs}]/u
+const notText = /<[^<>\n]*>|\\\[(?:[^\\\n]|\\[^\]\n])*\\\]|\\[^a-z]/gi
+const linesOf = new WeakMap<StateInline, LineText[]>()
+
+// 每行第一个和最后一个字的位置，标签和其他公式不算字。
+function lineTexts(state: StateInline): LineText[] {
+  let start = 0
+  return state.src.replace(notText, skipped => ' '.repeat(skipped.length)).split('\n').map((line) => {
+    let last = line.length - 1
+    while (last >= 0 && !letter.test(line[last]))
+      last--
+    const found = { end: start + line.length, first: start + line.search(letter), last: start + last }
+    start = found.end + 1
+    return last === -1 ? { end: found.end, first: Infinity, last: -1 } : found
+  })
+}
+
+// \[ 在 Markdown 里也是原样显示方括号的写法，前后都有字而且里面不像公式时按这种算。
+function isBracket(state: StateInline, open: number, close: number): boolean {
+  if (mathSyntax.test(state.src.slice(open + 2, close)))
+    return false
+  const lines = linesOf.get(state) ?? lineTexts(state)
+  linesOf.set(state, lines)
+  const line = lines.find(({ end }) => end >= open)
+  return line !== undefined && close < line.end && line.first < open && line.last > close
+}
+
 function mathInline(state: StateInline, silent: boolean): boolean {
   const { src, pos } = state
   const open = src[pos + 1]
@@ -48,7 +82,7 @@ function mathInline(state: StateInline, silent: boolean): boolean {
     return false
   const close = findClosing(src, pos + 2, state.posMax, open === '(' ? ')' : ']')
   const content = src.slice(pos + 2, close).trim()
-  if (close === -1 || !content)
+  if (close === -1 || !content || (open === '[' && isBracket(state, pos, close)))
     return false
   if (!silent)
     state.push(open === '(' ? 'math_inline' : 'math_block', 'math', 0).content = content

@@ -10,6 +10,7 @@ import { cjkEmphasis } from './cjk-emphasis'
 import { codeBlock, parseFence } from './code-fence'
 import { definitionList } from './definition-list'
 import { loadLanguages } from './highlighter'
+import { htmlTable } from './html-table'
 import { latexMath } from './latex-math'
 import { safeHtml } from './safe-html'
 import { drawSvg, svg } from './svg'
@@ -56,7 +57,7 @@ function createMarkdown() {
     return src ? `<a class="image-link" href="${escapeHtml(src)}">图片：${text}</a>` : text
   }
 
-  md.renderer.rules.table_open = () => '<div class="table-scroll"><table>\n'
+  md.renderer.rules.table_open = (tokens, idx, _options, _env, self) => `<div class="table-scroll"><table${self.renderAttrs(tokens[idx])}>\n`
   md.renderer.rules.table_close = () => '</table></div>\n'
 
   md.use(katex, { mathFence: true })
@@ -65,6 +66,7 @@ function createMarkdown() {
   md.use(underline)
   md.use(svg)
   md.use(safeHtml)
+  md.use(htmlTable)
   md.use(callout)
   md.use(definitionList)
   md.use(footnote)

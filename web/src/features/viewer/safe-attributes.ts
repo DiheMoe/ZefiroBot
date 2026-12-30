@@ -103,6 +103,12 @@ const functionName = /([a-z][\w-]*)\s*\(/gi
 const attribute = /([a-z_:][\w:.-]*)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))?/gi
 const fontColor = /^(?:#[0-9a-f]{3,8}|[a-z]{3,20}|(?:rgb|hsl)a?\([\d.,%\s/]+\))$/i
 const alignments = new Set(['left', 'center', 'right', 'justify'])
+const tableMargins: Record<string, string> = { center: 'margin-left: auto; margin-right: auto', right: 'margin-left: auto' }
+const maxSpan = 1000
+
+export const gaugeTags = new Set(['progress', 'meter'])
+const gaugeAttributes = new Set(['value', 'max', 'min', 'low', 'high', 'optimum'])
+const gaugeNumber = /^-?(?:\d{1,15}(?:\.\d{1,15})?|\.\d{1,15})$/
 
 function safeStyle(style: string): string {
   return style.split(';').flatMap((declaration) => {
@@ -124,24 +130,36 @@ export function safeAttributes(tag: string, source: string): Token['attrs'] {
   let title = ''
   let align = ''
   let color = ''
+  const attrs: [string, string][] = []
   for (const [, rawName, ...values] of source.matchAll(attribute)) {
     const name = rawName.toLowerCase()
     const value = values.find(text => text !== undefined)?.trim() ?? ''
     if (name.startsWith('on'))
       return null
-    if (name === 'style')
+    if (gaugeTags.has(tag)) {
+      if (gaugeAttributes.has(name) && gaugeNumber.test(value))
+        attrs.push([name, value])
+    }
+    else if (name === 'style') {
       style = safeStyle(value)
-    else if (name === 'title' && value.length <= 200)
+    }
+    else if (name === 'title' && value.length <= 200) {
       title = value
-    else if (name === 'align' && alignments.has(value.toLowerCase()))
+    }
+    else if (name === 'align' && alignments.has(value.toLowerCase())) {
       align = value.toLowerCase()
-    else if (name === 'color' && tag === 'font' && fontColor.test(value))
+    }
+    else if (name === 'color' && tag === 'font' && fontColor.test(value)) {
       color = value
+    }
+    else if ((name === 'colspan' || name === 'rowspan') && (tag === 'th' || tag === 'td') && /^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= maxSpan) {
+      attrs.push([name, String(Number(value))])
+    }
   }
   if (tag === 'center' && !align && !style.includes('text-align'))
     align = 'center'
-  const styles = [color && `color: ${color}`, align && `text-align: ${align}`, style].filter(Boolean).join('; ')
-  const attrs: [string, string][] = []
+  const alignment = tag === 'table' ? tableMargins[align] : align && `text-align: ${align}`
+  const styles = [color && `color: ${color}`, alignment, style].filter(Boolean).join('; ')
   if (styles)
     attrs.push(['style', styles])
   if (title)

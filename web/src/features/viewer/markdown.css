@@ -184,8 +184,51 @@
 .markdown th {
   background: var(--color-background-200);
   font-weight: 600;
-  text-align: start;
+  text-align: inherit;
 }
+.markdown caption {
+  padding-bottom: 6px;
+  color: var(--color-gray-900);
+  font-weight: 600;
+}
+.markdown tfoot { font-weight: 600; }
+.markdown [rowspan] { vertical-align: middle; }
+
+.markdown :is(progress, meter) {
+  display: inline-block;
+  width: 10em;
+  max-width: 100%;
+  height: 0.7em;
+  border: 0;
+  border-radius: 1em;
+  background: var(--color-gray-400);
+  vertical-align: middle;
+  appearance: none;
+  overflow: hidden;
+}
+.markdown meter::-webkit-meter-inner-element {
+  display: block;
+  position: relative;
+  height: 100%;
+}
+.markdown progress::-webkit-progress-bar,
+.markdown meter::-webkit-meter-bar {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  border: 0;
+  background: none;
+}
+.markdown progress::-webkit-progress-inner-element { position: relative; }
+.markdown progress::-webkit-progress-value { background: var(--color-blue-700); }
+.markdown meter::-webkit-meter-optimum-value { background: var(--color-green-700); }
+.markdown meter::-webkit-meter-suboptimum-value { background: var(--color-amber-700); }
+.markdown meter::-webkit-meter-even-less-good-value { background: var(--color-red-700); }
+/* Firefox 的写法，浏览器不认识其中一个选择器时整条规则作废，所以要分开写。 */
+.markdown progress::-moz-progress-bar { background: var(--color-blue-700); }
+.markdown meter:-moz-meter-optimum::-moz-meter-bar { background: var(--color-green-700); }
+.markdown meter:-moz-meter-sub-optimum::-moz-meter-bar { background: var(--color-amber-700); }
+.markdown meter:-moz-meter-sub-sub-optimum::-moz-meter-bar { background: var(--color-red-700); }
 
 .markdown .katex-block {
   overflow-x: auto;

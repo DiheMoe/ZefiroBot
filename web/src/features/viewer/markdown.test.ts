@@ -27,6 +27,8 @@ graph TD
 <div style="color: red; position: fixed; background: url(https://example.com/a.png)">容器</div>
 
 <div style="color: red" onclick="alert(9)">带事件</div>
+
+<table><tr><td onclick="alert(10)">带事件</td></tr></table>
 `
 
 it('keeps unsafe HTML as text and drops unsafe styles, also inside chart options, shows complete SVG only as an image, and passes diagram sources through', async () => {

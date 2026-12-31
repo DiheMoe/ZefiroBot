@@ -396,13 +396,13 @@ func (m *fakeStore) RecordUsage(ctx context.Context, r port.UsageRecord) error {
 	return nil
 }
 
-func (m *fakeStore) SumUsage(_ context.Context, since time.Time) (rules.UsageSummary, error) {
+func (m *fakeStore) SumUsage(_ context.Context, since, until time.Time) (rules.UsageSummary, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	var sum rules.UsageSummary
 	costs := map[string]rules.MicroUSD{}
 	for _, r := range m.usage {
-		if r.Priced && !r.StartedAt.Before(since) {
+		if r.Priced && !r.StartedAt.Before(since) && r.StartedAt.Before(until) {
 			sum.Cost += r.Cost
 			costs[r.RequesterID] += r.Cost
 		}
@@ -415,12 +415,12 @@ func (m *fakeStore) SumUsage(_ context.Context, since time.Time) (rules.UsageSum
 }
 
 func (m *fakeStore) Spent(ctx context.Context, since time.Time) (rules.MicroUSD, error) {
-	sum, err := m.SumUsage(ctx, since)
+	sum, err := m.SumUsage(ctx, since, since.AddDate(100, 0, 0))
 	return sum.Cost, err
 }
 
 func (m *fakeStore) SpentBy(ctx context.Context, since time.Time, requesterID string) (rules.MicroUSD, error) {
-	sum, err := m.SumUsage(ctx, since)
+	sum, err := m.SumUsage(ctx, since, since.AddDate(100, 0, 0))
 	for _, r := range sum.Requesters {
 		if r.RequesterID == requesterID {
 			return r.Cost, err

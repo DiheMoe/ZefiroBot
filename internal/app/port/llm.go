@@ -121,10 +121,10 @@ type CallCost struct {
 // UsageLog 的 Spent 和 SpentBy 不算未定价的调用。
 type UsageLog interface {
 	RecordUsage(ctx context.Context, r UsageRecord) error
-	SumUsage(ctx context.Context, since time.Time) (agent.UsageSummary, error)
-	// starts 从早到晚排列，不能为空，最后一段没有终点。
+	SumUsage(ctx context.Context, since, until time.Time) (agent.UsageSummary, error)
+	// starts 从早到晚排列，不能为空，都早于 until，最后一段到 until 为止。
 	// 没有调用的时间段不在结果里。
-	SpendByPeriod(ctx context.Context, starts []time.Time) ([]agent.PeriodSpend, error)
+	SpendByPeriod(ctx context.Context, starts []time.Time, until time.Time) ([]agent.PeriodSpend, error)
 	Spent(ctx context.Context, since time.Time) (agent.MicroUSD, error)
 	SpentBy(ctx context.Context, since time.Time, requesterID string) (agent.MicroUSD, error)
 	// ToolCalls 只数记了花费的调用。

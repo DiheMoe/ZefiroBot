@@ -56,7 +56,7 @@ func (r *registrar) registerAgent(svc *agent.Service, llmSvc *llm.Service, memor
 	r.handle([]string{command.Memory}, recognizedBy(isMemoryArgs), a.memory)
 	r.handle([]string{command.WorkspaceMemory}, recognizedBy(isDeleteMemoryArgs), a.groupMemory)
 	superUserCommand(r, []string{command.GlobalMemory}, recognizedBy(isDeleteMemoryArgs), a.memories.SuperUser, a.globalMemory)
-	superUserCommand(r, []string{command.Usage}, recognizedBy(isUsageView), a.llm.SuperUser, a.usage)
+	superUserCommand(r, []string{command.Usage}, recognizedBy(isUsageArgs), a.llm.SuperUser, a.usage)
 	superUserCommand(r, []string{command.Budget}, recognizedBy(startsWithBudgetScope), a.llm.SuperUser, a.budgets)
 }
 

@@ -3,23 +3,33 @@ package llm
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 	"time"
 
 	agentrules "github.com/DiheMoe/ZefiroBot/internal/domain/agent"
+	"github.com/DiheMoe/ZefiroBot/internal/lib/refusal"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 )
 
 const (
-	UsageDays   = 30
-	UsageMonths = 12
-	usagePeople = 20
+	UsageDays       = 30
+	UsageMonths     = 12
+	usagePeople     = 20
+	usageMaxPeriods = 100
 )
 
 type UsageTrend struct {
 	Periods []agentrules.PeriodSpend
 	Total   agentrules.Spend
+	Span    agentrules.Span
 	At      time.Time
+}
+
+type PeriodUsage struct {
+	Sum  agentrules.UsageSummary
+	Span agentrules.Span
+	At   time.Time
 }
 
 type NamedSpend struct {
@@ -36,6 +46,8 @@ type UsageRanking struct {
 	Others     agentrules.Spend
 	OtherCount int
 	Total      agentrules.Spend
+	Incomplete int64
+	Span       agentrules.Span
 	At         time.Time
 }
 
@@ -77,55 +89,52 @@ func (s *Service) MyUsage(ctx context.Context, actor plugin.Actor) (MyUsage, err
 	return usage, nil
 }
 
-func (su *SuperUser) UsageByDay(ctx context.Context) (UsageTrend, error) {
-	now := time.Now()
-	today := agentrules.DayStart(now)
-	starts := make([]time.Time, UsageDays)
-	for i := range starts {
-		starts[i] = today.AddDate(0, 0, i+1-UsageDays)
-	}
-	return su.usageTrend(ctx, starts, now)
+func (su *SuperUser) UsageByDay(ctx context.Context, p agentrules.Period) (UsageTrend, error) {
+	next := func(t time.Time) time.Time { return t.AddDate(0, 0, 1) }
+	return su.usageTrend(ctx, p, next, fmt.Sprintf("按天最多统计 %d 天", usageMaxPeriods))
 }
 
-func (su *SuperUser) UsageByMonth(ctx context.Context) (UsageTrend, error) {
-	now := time.Now()
-	month := agentrules.MonthStart(now)
-	starts := make([]time.Time, UsageMonths)
-	for i := range starts {
-		starts[i] = month.AddDate(0, i+1-UsageMonths, 0)
-	}
-	return su.usageTrend(ctx, starts, now)
+func (su *SuperUser) UsageByMonth(ctx context.Context, p agentrules.Period) (UsageTrend, error) {
+	next := func(t time.Time) time.Time { return agentrules.MonthStart(t).AddDate(0, 1, 0) }
+	return su.usageTrend(ctx, p, next, fmt.Sprintf("按月最多统计 %d 个月", usageMaxPeriods))
 }
 
-func (su *SuperUser) usageTrend(ctx context.Context, starts []time.Time, now time.Time) (UsageTrend, error) {
-	periods, err := su.s.d.Usage.SpendByPeriod(ctx, starts)
+func (su *SuperUser) usageTrend(ctx context.Context, p agentrules.Period, next func(time.Time) time.Time, tooLong string) (UsageTrend, error) {
+	now := time.Now()
+	span := p(now)
+	var starts []time.Time
+	for t := span.From; t.Before(span.Until); t = next(t) {
+		if len(starts) == usageMaxPeriods {
+			return UsageTrend{}, refusal.New(refusal.Invalid, tooLong)
+		}
+		starts = append(starts, t)
+	}
+	periods, err := su.s.d.Usage.SpendByPeriod(ctx, starts, span.Until)
 	if err != nil {
 		return UsageTrend{}, err
 	}
 	slices.Reverse(periods)
-	trend := UsageTrend{Periods: periods, At: now}
-	for _, p := range periods {
-		trend.Total = trend.Total.Add(p.Spend)
+	trend := UsageTrend{Periods: periods, Span: span, At: now}
+	for _, period := range periods {
+		trend.Total = trend.Total.Add(period.Spend)
 	}
 	return trend, nil
 }
 
-func (su *SuperUser) usageSince(ctx context.Context, today bool) (agentrules.UsageSummary, time.Time, error) {
+func (su *SuperUser) UsageIn(ctx context.Context, p agentrules.Period) (PeriodUsage, error) {
 	now := time.Now()
-	since := agentrules.MonthStart(now)
-	if today {
-		since = agentrules.DayStart(now)
-	}
-	sum, err := su.s.d.Usage.SumUsage(ctx, since)
-	return sum, now, err
+	span := p(now)
+	sum, err := su.s.d.Usage.SumUsage(ctx, span.From, span.Until)
+	return PeriodUsage{Sum: sum, Span: span, At: now}, err
 }
 
-func (su *SuperUser) UsageByWorkspace(ctx context.Context, today bool) (UsageRanking, error) {
-	sum, now, err := su.usageSince(ctx, today)
+func (su *SuperUser) UsageByWorkspace(ctx context.Context, p agentrules.Period) (UsageRanking, error) {
+	u, err := su.UsageIn(ctx, p)
 	if err != nil {
 		return UsageRanking{}, err
 	}
-	ranking := UsageRanking{Total: sum.Spend, At: now}
+	sum, now := u.Sum, u.At
+	ranking := UsageRanking{Total: sum.Spend, Incomplete: sum.Incomplete, Span: u.Span, At: now}
 	var private agentrules.Spend
 	for _, st := range sum.Workspaces {
 		if st.Workspace.Kind == plugin.Private {
@@ -141,12 +150,13 @@ func (su *SuperUser) UsageByWorkspace(ctx context.Context, today bool) (UsageRan
 	return ranking, su.s.nameGroups(ctx, ranking.Rows, now)
 }
 
-func (su *SuperUser) UsageByRequester(ctx context.Context, today bool) (UsageRanking, error) {
-	sum, now, err := su.usageSince(ctx, today)
+func (su *SuperUser) UsageByRequester(ctx context.Context, p agentrules.Period) (UsageRanking, error) {
+	u, err := su.UsageIn(ctx, p)
 	if err != nil {
 		return UsageRanking{}, err
 	}
-	ranking := UsageRanking{Total: sum.Spend, At: now}
+	sum, now := u.Sum, u.At
+	ranking := UsageRanking{Total: sum.Spend, Incomplete: sum.Incomplete, Span: u.Span, At: now}
 	for i, r := range sum.Requesters {
 		if i >= usagePeople {
 			ranking.Others = ranking.Others.Add(r.Spend)

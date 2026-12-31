@@ -19,7 +19,7 @@ import (
 )
 
 const (
-	usageCommandHelp = "用法：\n用量\n用量 按天\n用量 按月\n用量 按群\n用量 按人\n按群和按人统计本月用量，加“今天”统计今天的用量，例如“用量 按人 今天”"
+	usageCommandHelp = "用法：用量 [按天|按月|按群|按人] [时间]\n时间写今天、本月、上月、2026-12、2026-12-31 或 2026-12-25 2027-01-01（含首尾），例如“用量 按人 上月”"
 	noUsageText      = "暂无用量"
 )
 
@@ -28,52 +28,69 @@ type usageView struct {
 	text string
 }
 
-var usageViews = map[string]func(context.Context, *llm.SuperUser) (usageView, error){
-	"": func(ctx context.Context, su *llm.SuperUser) (usageView, error) {
+var usageDefaults = map[string]agentrules.Period{
+	"按天": agentrules.LastDays(llm.UsageDays),
+	"按月": agentrules.LastMonths(llm.UsageMonths),
+	"按群": agentrules.ThisMonth,
+	"按人": agentrules.ThisMonth,
+}
+
+type usageRequest struct {
+	view   string
+	period agentrules.Period
+}
+
+func parseUsage(args string) (usageRequest, error) {
+	fields := strings.Fields(args)
+	var req usageRequest
+	if len(fields) > 0 && usageDefaults[fields[0]] != nil {
+		req.view, fields = fields[0], fields[1:]
+	}
+	if len(fields) == 0 {
+		if req.view != "" {
+			req.period = usageDefaults[req.view]
+		}
+		return req, nil
+	}
+	var err error
+	req.period, err = agentrules.ParseUsagePeriod(fields)
+	return req, err
+}
+
+func isUsageArgs(args string) bool {
+	_, err := parseUsage(args)
+	return strings.TrimSpace(args) != "" && err == nil
+}
+
+func loadUsage(ctx context.Context, su *llm.SuperUser, req usageRequest) (usageView, error) {
+	switch req.view {
+	case "按天":
+		trend, err := su.UsageByDay(ctx, req.period)
+		return trendView("按天", "日期", "01-02", trend), err
+	case "按月":
+		trend, err := su.UsageByMonth(ctx, req.period)
+		return trendView("按月", "月份", "2006-01", trend), err
+	case "按群":
+		ranking, err := su.UsageByWorkspace(ctx, req.period)
+		return groupsView(ranking), err
+	case "按人":
+		ranking, err := su.UsageByRequester(ctx, req.period)
+		return peopleView(ranking), err
+	}
+	if req.period == nil {
 		report, err := su.Usage(ctx)
 		return overviewView(report), err
-	},
-	"按天": func(ctx context.Context, su *llm.SuperUser) (usageView, error) {
-		trend, err := su.UsageByDay(ctx)
-		return trendView("按天", fmt.Sprintf("最近 %d 天", llm.UsageDays), "日期", "01-02", trend), err
-	},
-	"按月": func(ctx context.Context, su *llm.SuperUser) (usageView, error) {
-		trend, err := su.UsageByMonth(ctx)
-		return trendView("按月", fmt.Sprintf("最近 %d 个月", llm.UsageMonths), "月份", "2006-01", trend), err
-	},
-	"按群":    groupUsage("本月", false),
-	"按群 今天": groupUsage("今天", true),
-	"按人":    personUsage("本月", false),
-	"按人 今天": personUsage("今天", true),
-}
-
-func groupUsage(period string, today bool) func(context.Context, *llm.SuperUser) (usageView, error) {
-	return func(ctx context.Context, su *llm.SuperUser) (usageView, error) {
-		ranking, err := su.UsageByWorkspace(ctx, today)
-		return groupsView(period, ranking), err
 	}
-}
-
-func personUsage(period string, today bool) func(context.Context, *llm.SuperUser) (usageView, error) {
-	return func(ctx context.Context, su *llm.SuperUser) (usageView, error) {
-		ranking, err := su.UsageByRequester(ctx, today)
-		return peopleView(period, ranking), err
-	}
-}
-
-func usageArgs(args string) string { return strings.Join(strings.Fields(args), " ") }
-
-func isUsageView(args string) bool {
-	view := usageArgs(args)
-	return view != "" && usageViews[view] != nil
+	u, err := su.UsageIn(ctx, req.period)
+	return periodView(u), err
 }
 
 func (a *agentCommands) usage(c *zerino.Ctx, workspace plugin.Workspace, su *llm.SuperUser) error {
-	load, ok := usageViews[usageArgs(c.Route().Args)]
-	if !ok {
-		return c.Reply(usageCommandHelp)
+	req, err := parseUsage(c.Route().Args)
+	if err != nil {
+		return c.Reply(err.Error() + "\n" + usageCommandHelp)
 	}
-	view, err := load(c, su)
+	view, err := loadUsage(c, su, req)
 	if err != nil {
 		return err
 	}
@@ -135,37 +152,57 @@ func spendText(s agentrules.Spend) string {
 	return s.Cost.String()
 }
 
+// 不写明会把少算的费用当成全部。
+func writeCaveat(md, text *strings.Builder, s agentrules.Spend, incomplete int64) {
+	var notes []string
+	if s.Unpriced > 0 {
+		notes = append(notes, fmt.Sprintf("%d 次调用未定价，没算进费用", s.Unpriced))
+	}
+	if incomplete > 0 {
+		notes = append(notes, fmt.Sprintf("%d 次调用用量不全，费用可能少算", incomplete))
+	}
+	if len(notes) > 0 {
+		note := strings.Join(notes, "；")
+		md.WriteString("\n\n" + note)
+		text.WriteString("\n" + note)
+	}
+}
+
+func writeSummary(md, text *strings.Builder, label string, sum agentrules.UsageSummary) {
+	text.WriteString(label + "：")
+	if len(sum.Models) == 0 {
+		md.WriteString("## " + label + "\n\n" + noUsageText)
+		text.WriteString(noUsageText)
+		return
+	}
+	md.WriteString("## " + label + " " + spendText(sum.Spend) + "\n\n| 模型 | 请求数 | 输入 | 输出 | 命中率 | 费用 |\n|---|---:|---:|---:|---:|---:|")
+	text.WriteString("费用 " + spendText(sum.Spend))
+	for _, m := range sum.Models {
+		u := m.Usage
+		fmt.Fprintf(md, "\n| %s | %d | %s | %s | %.0f%% | %s |", literal(m.Model), m.Calls, tokens(u.Prompt()), tokens(u.Output), cacheHitPercent(u), spendText(m.Spend))
+		fmt.Fprintf(text, "\n%s：%s，%d 次，输入 %d，缓存读取 %d，缓存写入 %d，输出 %d，缓存命中率 %.0f%%",
+			m.Model, spendText(m.Spend), m.Calls, u.Input, u.CacheRead, u.CacheWrite+u.CacheWrite1h, u.Output, cacheHitPercent(u))
+	}
+	writeCaveat(md, text, sum.Spend, sum.Incomplete)
+}
+
 func overviewView(r llm.UsageReport) usageView {
 	var md, text strings.Builder
-	parts := []struct {
-		label string
-		sum   agentrules.UsageSummary
-	}{{"今天", r.Today}, {"本月", r.Month}}
-	for i, part := range parts {
-		if i > 0 {
-			md.WriteString("\n\n")
-			text.WriteString("\n\n")
-		}
-		text.WriteString(part.label + "：")
-		if len(part.sum.Models) == 0 {
-			md.WriteString("## " + part.label + "\n\n" + noUsageText)
-			text.WriteString(noUsageText)
-			continue
-		}
-		md.WriteString("## " + part.label + " " + spendText(part.sum.Spend) + "\n\n| 模型 | 请求数 | 输入 | 输出 | 命中率 | 费用 |\n|---|---:|---:|---:|---:|---:|")
-		text.WriteString("费用 " + spendText(part.sum.Spend))
-		for _, m := range part.sum.Models {
-			u := m.Usage
-			fmt.Fprintf(&md, "\n| %s | %d | %s | %s | %.0f%% | %s |", literal(m.Model), m.Calls, tokens(u.Prompt()), tokens(u.Output), cacheHitPercent(u), spendText(m.Spend))
-			fmt.Fprintf(&text, "\n%s：%s，%d 次，输入 %d，缓存读取 %d，缓存写入 %d，输出 %d，缓存命中率 %.0f%%",
-				m.Model, spendText(m.Spend), m.Calls, u.Input, u.CacheRead, u.CacheWrite+u.CacheWrite1h, u.Output, cacheHitPercent(u))
-		}
-	}
+	writeSummary(&md, &text, "今天", r.Today)
+	md.WriteString("\n\n")
+	text.WriteString("\n\n")
+	writeSummary(&md, &text, "本月", r.Month)
 	return usageView{doc: receipt("用量", "今天和本月", r.At, md.String()), text: text.String()}
 }
 
-func trendView(name, span, column, layout string, trend llm.UsageTrend) usageView {
-	title := name + "统计的用量"
+func periodView(u llm.PeriodUsage) usageView {
+	var md, text strings.Builder
+	writeSummary(&md, &text, u.Span.Label, u.Sum)
+	return usageView{doc: receipt("用量", u.Span.Label, u.At, md.String()), text: text.String()}
+}
+
+func trendView(name, column, layout string, trend llm.UsageTrend) usageView {
+	title, span := name+"统计的用量", trend.Span.Label
 	if len(trend.Periods) == 0 {
 		return usageView{doc: receipt(title, span, trend.At, noUsageText), text: span + noUsageText}
 	}
@@ -179,6 +216,7 @@ func trendView(name, span, column, layout string, trend llm.UsageTrend) usageVie
 	}
 	fmt.Fprintf(&md, "\n| **合计** | **%d** | **%s** |", trend.Total.Calls, spendText(trend.Total))
 	fmt.Fprintf(&text, "\n合计：%s，%d 次", spendText(trend.Total), trend.Total.Calls)
+	writeCaveat(&md, &text, trend.Total, 0)
 	return usageView{doc: receipt(title, span, trend.At, md.String()), text: text.String()}
 }
 
@@ -189,8 +227,9 @@ func shownName(row llm.NamedSpend) string {
 	return row.Name
 }
 
-func groupsView(period string, ranking llm.UsageRanking) usageView {
+func groupsView(ranking llm.UsageRanking) usageView {
 	const title = "按群统计的用量"
+	period := ranking.Span.Label
 	if len(ranking.Rows) == 0 {
 		return usageView{doc: receipt(title, period, ranking.At, noUsageText), text: period + noUsageText}
 	}
@@ -207,12 +246,14 @@ func groupsView(period string, ranking llm.UsageRanking) usageView {
 	}
 	fmt.Fprintf(&md, "\n| **合计** | **%d** | **%s** |", ranking.Total.Calls, spendText(ranking.Total))
 	fmt.Fprintf(&text, "\n合计：%s，%d 次", spendText(ranking.Total), ranking.Total.Calls)
+	writeCaveat(&md, &text, ranking.Total, ranking.Incomplete)
 	return usageView{doc: receipt(title, period, ranking.At, md.String()), text: text.String()}
 }
 
 // 同一个人在群里和私聊里的花费分成两行，所以每一行都标明来源。
-func peopleView(period string, ranking llm.UsageRanking) usageView {
+func peopleView(ranking llm.UsageRanking) usageView {
 	const title = "按人统计的用量"
+	period := ranking.Span.Label
 	if len(ranking.Rows) == 0 {
 		return usageView{doc: receipt(title, period, ranking.At, noUsageText), text: period + noUsageText}
 	}
@@ -233,5 +274,6 @@ func peopleView(period string, ranking llm.UsageRanking) usageView {
 	}
 	fmt.Fprintf(&md, "\n| **合计** |  | **%s** |", spendText(ranking.Total))
 	fmt.Fprintf(&text, "\n合计：%s", spendText(ranking.Total))
+	writeCaveat(&md, &text, ranking.Total, ranking.Incomplete)
 	return usageView{doc: receipt(title, period, ranking.At, md.String()), text: text.String()}
 }

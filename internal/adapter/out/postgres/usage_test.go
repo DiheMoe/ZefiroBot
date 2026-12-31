@@ -75,7 +75,7 @@ func TestSettingAPriceFillsInTheCostOfEarlierUnpricedCallsAndNeverOverwritesARec
 	}
 }
 
-func TestSumUsageSplitsCostsByModelRequesterAndWorkspaceAndCountsCallsWithIncompleteUsageFromMidnightInUTC8(t *testing.T) {
+func TestSumUsageSplitsCostsByModelRequesterAndWorkspaceAndCountsCallsWithIncompleteUsageFromMidnightToMidnightInUTC8(t *testing.T) {
 	ctx := context.Background()
 	store := NewUsageLog(newPlatformDatabase(t))
 	now := time.Date(2026, 12, 8, 0, 30, 0, 0, time.FixedZone("UTC+8", 8*60*60))
@@ -88,6 +88,7 @@ func TestSumUsageSplitsCostsByModelRequesterAndWorkspaceAndCountsCallsWithIncomp
 		{Workspace: private, RequesterID: "user-b", Model: "m2", UsageIncomplete: true, Cost: 300, Priced: true, StartedAt: now},
 		{Workspace: group, RequesterID: "user-a", Model: "m1", Purpose: port.PurposeCompaction, Usage: agent.Usage{Input: 3}, Cost: 7, Priced: true, StartedAt: now},
 		{Workspace: private, RequesterID: "user-b", Model: "m3", Usage: agent.Usage{Input: 9}, StartedAt: now},
+		{Workspace: group, RequesterID: "user-a", Model: "m1", Usage: agent.Usage{Input: 1000}, Cost: 1000, Priced: true, StartedAt: agent.DayStart(now).AddDate(0, 0, 1)},
 	}
 	for _, r := range records {
 		r.ProviderID, r.Protocol = 1, agent.Anthropic
@@ -99,7 +100,7 @@ func TestSumUsageSplitsCostsByModelRequesterAndWorkspaceAndCountsCallsWithIncomp
 		}
 	}
 
-	got, err := store.SumUsage(ctx, agent.DayStart(now))
+	got, err := store.SumUsage(ctx, agent.DayStart(now), agent.DayStart(now).AddDate(0, 0, 1))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +128,7 @@ func TestSumUsageSplitsCostsByModelRequesterAndWorkspaceAndCountsCallsWithIncomp
 	}
 }
 
-func TestSpendByPeriodSumsEachDayAndMonthFromMidnightInUTC8AndLeavesOutEmptyOnes(t *testing.T) {
+func TestSpendByPeriodSumsEachDayAndMonthFromMidnightInUTC8UntilTheEndAndLeavesOutEmptyOnes(t *testing.T) {
 	ctx := context.Background()
 	store := NewUsageLog(newPlatformDatabase(t))
 	at := func(month time.Month, day, hour, minute int) time.Time {
@@ -141,6 +142,7 @@ func TestSpendByPeriodSumsEachDayAndMonthFromMidnightInUTC8AndLeavesOutEmptyOnes
 		{StartedAt: at(12, 1, 3, 0)},
 		{Cost: 200, Priced: true, StartedAt: at(12, 2, 16, 30)},
 		{Cost: 400, Priced: true, StartedAt: at(12, 3, 2, 0)},
+		{Cost: 1000, Priced: true, StartedAt: at(12, 3, 16, 0)},
 	}
 	for _, r := range records {
 		r.Workspace, r.RequesterID, r.ProviderID, r.Protocol, r.Model, r.Purpose = plugin.Workspace{Kind: plugin.Group, ID: "g"}, "u", 1, agent.Anthropic, "m", port.PurposeReply
@@ -152,12 +154,13 @@ func TestSpendByPeriodSumsEachDayAndMonthFromMidnightInUTC8AndLeavesOutEmptyOnes
 	today := agent.DayStart(now)
 	days := []time.Time{today.AddDate(0, 0, -3), today.AddDate(0, 0, -2), today.AddDate(0, 0, -1), today}
 	months := []time.Time{agent.MonthStart(now).AddDate(0, -1, 0), agent.MonthStart(now)}
+	until := today.AddDate(0, 0, 1)
 
-	byDay, err := store.SpendByPeriod(ctx, days)
+	byDay, err := store.SpendByPeriod(ctx, days, until)
 	if err != nil {
 		t.Fatal(err)
 	}
-	byMonth, err := store.SpendByPeriod(ctx, months)
+	byMonth, err := store.SpendByPeriod(ctx, months, until)
 	if err != nil {
 		t.Fatal(err)
 	}

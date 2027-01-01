@@ -26,8 +26,8 @@ var help string
 const ID = "lottery"
 
 const (
-	notRunningText = "当前没有正在进行的抽奖~"
-	runningText    = "本群抽奖正在进行，请发送 开始抽奖 或 取消抽奖 完成本次抽奖~"
+	notRunningText = "当前没有正在进行的抽奖"
+	runningText    = "本群抽奖正在进行，请发送 开始抽奖 或 取消抽奖 完成本次抽奖"
 	skipWord       = "跳过"
 	prizeLimit     = 30
 	maxPlaces      = 20
@@ -121,21 +121,21 @@ func (s *service) askPrize(ctx context.Context, call plugin.Call, _ *draft) (plu
 	case !errors.Is(err, ErrNotRunning):
 		return plugin.Reply{}, 0, err
 	}
-	return plugin.Reply{Text: "请发送奖品名称，不设奖品请发送 跳过~"}, plugin.Next, nil
+	return plugin.Reply{Text: "请发送奖品名称，不设奖品请发送 跳过"}, plugin.Next, nil
 }
 
 func (s *service) takePrize(_ context.Context, call plugin.Call, d *draft) (plugin.Reply, plugin.Action, error) {
 	switch word := withoutSlash(call.Args); {
 	case word == skipWord:
 	case s.commandNames[word]:
-		return plugin.Reply{Text: "放弃创建请发送 " + plugin.DialogCancelWord + "~"}, plugin.Retry, nil
+		return plugin.Reply{Text: "放弃创建请发送 " + plugin.DialogCancelWord}, plugin.Retry, nil
 	default:
 		if problem := prizeProblem(call); problem != "" {
 			return plugin.Reply{Text: problem}, plugin.Retry, nil
 		}
 		d.Prize = call.Args
 	}
-	return plugin.Reply{Text: "请发送中奖人数，只抽 1 人请发送 跳过~"}, plugin.Next, nil
+	return plugin.Reply{Text: "请发送中奖人数，只抽 1 人请发送 跳过"}, plugin.Next, nil
 }
 
 // 和命令一样，开头的斜杠可有可无，否则“/取消抽奖”会成为奖品。
@@ -145,13 +145,13 @@ func withoutSlash(text string) string { return strings.TrimPrefix(text, "/") }
 func prizeProblem(call plugin.Call) string {
 	switch prize := call.Args; {
 	case prize == "":
-		return "奖品名称不能为空，请重新发送~"
+		return "奖品名称不能为空，请重新发送"
 	case len(call.Mentioned) > 0:
-		return "奖品名称不能 @ 人，请重新发送~"
+		return "奖品名称不能 @ 人，请重新发送"
 	case utf8.RuneCountInString(prize) > prizeLimit:
-		return fmt.Sprintf("奖品名称最多 %d 个字，请重新发送~", prizeLimit)
+		return fmt.Sprintf("奖品名称最多 %d 个字，请重新发送", prizeLimit)
 	case strings.ContainsFunc(prize, linebreak.Is):
-		return "奖品名称只能写一行，请重新发送~"
+		return "奖品名称只能写一行，请重新发送"
 	}
 	return ""
 }
@@ -161,7 +161,7 @@ func (s *service) takePlaces(ctx context.Context, call plugin.Call, d *draft) (p
 	if withoutSlash(call.Args) != skipWord {
 		n, err := strconv.Atoi(call.Args)
 		if err != nil || n < 1 || n > maxPlaces {
-			return plugin.Reply{Text: fmt.Sprintf("请发送 1 到 %d 之间的数字~", maxPlaces)}, plugin.Retry, nil
+			return plugin.Reply{Text: fmt.Sprintf("请发送 1 到 %d 之间的数字", maxPlaces)}, plugin.Retry, nil
 		}
 		l.Places = n
 	}
@@ -171,7 +171,7 @@ func (s *service) takePlaces(ctx context.Context, call plugin.Call, d *draft) (p
 	case err != nil:
 		return plugin.Reply{}, 0, err
 	}
-	text := "抽奖已创建，" + l.prizeAndPlaces() + "，发送 参加抽奖 加入~\n" + l.seedHashLine()
+	text := "抽奖已创建，" + l.prizeAndPlaces() + "，发送 参加抽奖 加入\n" + l.seedHashLine()
 	return plugin.Reply{Text: text}, plugin.End, nil
 }
 
@@ -202,9 +202,9 @@ func (s *service) join(ctx context.Context, call plugin.Call) (plugin.Reply, err
 	case err != nil:
 		return plugin.Reply{}, err
 	case !joined:
-		return plugin.Reply{Text: fmt.Sprintf("你参加过了哦，你是 %d 号~", number)}, nil
+		return plugin.Reply{Text: fmt.Sprintf("你参加过了哦，你是 %d 号", number)}, nil
 	}
-	return plugin.Reply{Text: fmt.Sprintf("已参加抽奖，你是 %d 号，等待开奖吧~", number)}, nil
+	return plugin.Reply{Text: fmt.Sprintf("已参加抽奖，你是 %d 号，等待开奖吧", number)}, nil
 }
 
 func (s *service) view(ctx context.Context, call plugin.Call) (plugin.Reply, error) {
@@ -215,7 +215,7 @@ func (s *service) view(ctx context.Context, call plugin.Call) (plugin.Reply, err
 	case err != nil:
 		return plugin.Reply{}, err
 	}
-	return plugin.Reply{Text: fmt.Sprintf("当前有%d人参加了本次抽奖~ %s\n%s", count, l.prizeAndPlaces(), l.seedHashLine())}, nil
+	return plugin.Reply{Text: fmt.Sprintf("当前有%d人参加了本次抽奖，%s\n%s", count, l.prizeAndPlaces(), l.seedHashLine())}, nil
 }
 
 func (s *service) lastWinners(ctx context.Context, workspace plugin.Workspace) (plugin.Reply, error) {
@@ -240,13 +240,13 @@ func (s *service) draw(ctx context.Context, call plugin.Call) (plugin.Reply, err
 	case errors.Is(err, ErrNotRunning):
 		return plugin.Reply{Text: notRunningText}, nil
 	case errors.Is(err, errNoParticipants):
-		return plugin.Reply{Text: "还没有人参加本次抽奖哦~"}, nil
+		return plugin.Reply{Text: "还没有人参加本次抽奖哦"}, nil
 	case err != nil:
 		return plugin.Reply{}, err
 	}
 	r := roster(participants)
 	seed := "种子：" + l.Seed
-	seedSent := s.send(ctx, call, plugin.Outgoing{Text: "究竟是哪位群友这么幸运呢~\n" + seed})
+	seedSent := s.send(ctx, call, plugin.Outgoing{Text: "究竟是哪位群友这么幸运呢？\n" + seed})
 	listCtx, cancel := context.WithTimeout(ctx, listTimeout)
 	// 开奖已经记下了，查不到昵称时名单照样发，只写 openid 的前 8 位。
 	nicknames, err := s.nicknames.MemberNicknames(listCtx, r)
@@ -267,9 +267,9 @@ func (s *service) draw(ctx context.Context, call plugin.Call) (plugin.Reply, err
 	for i, w := range winners {
 		numbers[i] = strconv.Itoa(r.number(w))
 	}
-	text := "中奖的群友就是你~"
+	text := "中奖的群友就是你"
 	if len(winners) > 1 {
-		text = "中奖的群友就是你们~"
+		text = "中奖的群友就是你们"
 	}
 	text += "（" + strings.Join(numbers, "、") + " 号）"
 	if l.Prize != "" {
@@ -321,5 +321,5 @@ func (s *service) cancel(ctx context.Context, call plugin.Call) (plugin.Reply, e
 	case err != nil:
 		return plugin.Reply{}, err
 	}
-	return plugin.Reply{Text: "已取消本次抽奖~"}, nil
+	return plugin.Reply{Text: "已取消本次抽奖"}, nil
 }

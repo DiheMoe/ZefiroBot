@@ -57,7 +57,7 @@ func (a *agentCommands) effort(c *zerino.Ctx, _ plugin.Workspace, su *llm.SuperU
 	if err != nil {
 		return err
 	}
-	return c.Reply("推理强度已改为 " + effortText(sel) + "。所有群聊和私聊的下一次请求需要重建缓存。")
+	return c.Reply("推理强度已改为 " + effortText(sel))
 }
 
 func (a *agentCommands) persona(c *zerino.Ctx, _ plugin.Workspace, su *agent.SuperUser) error {

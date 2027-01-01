@@ -4,14 +4,8 @@ import type { ModelSelection, Provider, TextModelUse } from '@/core/api'
 import { useState } from 'react'
 import { ModelLookupSeconds, selectModel, useAction } from '@/core/api'
 import { Button, Dialog, EmptyState, Field, Note, SearchInput, Select, TextInput, useToast } from '@/shared/ui'
-import { chosenFor, modelUseLabels, modelUsesOf, sameModel, unsetTexts, wrongNameEffects } from './model-uses'
+import { chosenFor, modelUseLabels, modelUsesOf, sameModel, unsetTexts } from './model-uses'
 import { ProviderModels } from './provider-models'
-
-const notes: Record<TextModelUse, string> = {
-  main: '更换后，各对话的下一次提问费用会升高。',
-  compaction: '',
-  fallback: 'API Key 有误或账户达到消费上限时不切换。',
-}
 
 function startingProvider(providers: Provider[], selection: ModelSelection, use: TextModelUse, initial?: string): string {
   const preferred = [initial, chosenFor(selection, use).provider, selection.provider].find(name => name && providers.some(provider => provider.name === name))
@@ -95,7 +89,7 @@ export function ModelPicker({ use, initialProvider, selection, providers, refres
     void confirm()
   }
 
-  let note = notes[use]
+  let note = use === 'fallback' ? 'API Key 有误或账户达到消费上限时不切换。' : ''
   if (action.pending)
     note = `正在向服务商验证，最长约 ${ModelLookupSeconds} 秒。`
   else if (unchanged)
@@ -128,15 +122,15 @@ export function ModelPicker({ use, initialProvider, selection, providers, refres
               {`（${choice.provider}）`}
             </p>
           )}
-          {notListed && <p className="text-amber-900">{`模型列表中没有该名称。如果名称有误，${wrongNameEffects[use]}。`}</p>}
-          {note && <p role={action.pending ? 'status' : undefined} className={use === 'main' && !action.pending && !same ? 'text-amber-900' : ''}>{note}</p>}
+          {notListed && <p className="text-amber-900">模型列表中没有该名称。</p>}
+          {note && <p role={action.pending ? 'status' : undefined}>{note}</p>}
         </>
       )}
       error={action.error}
       submit={{ label: recheck ? '重新验证' : verb, onClick: () => void confirm(), disabled: !choice || unchanged }}
     >
       <fieldset aria-busy={action.pending || undefined} className={`min-w-0 sm:min-h-[min(50dvh,26rem)] ${action.pending ? 'cursor-progress opacity-50' : ''}`}>
-        {providers.length === 0 && <EmptyState title="暂无服务商" description="添加服务商后才能选择模型。" />}
+        {providers.length === 0 && <EmptyState title="暂无服务商" />}
         {providers.length > 0 && (
           <div className="sticky -top-5 z-10 -mx-4 -mt-5 grid grid-cols-1 gap-3 bg-background-100 px-4 pt-5 pb-4 sm:-mx-6 sm:grid-cols-2 sm:px-6">
             <Select aria-label="服务商" value={shownProvider} onChange={event => unlessVerifying(() => switchTo(event.target.value))}>

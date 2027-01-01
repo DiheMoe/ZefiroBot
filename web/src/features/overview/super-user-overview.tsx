@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { getBudgets, getMCPServers, getModelSelection, getProviders, getUsage, getUsageTrend, PriceNone, TaskPending, UsageDays, useResource, useServerNow } from '@/core/api'
 import { mcpServerPath } from '@/features/mcp'
-import { chosenFor, GettingStarted, modelUseLabels, modelUsesOf, textModelUses, usesText, wrongNameEffects } from '@/features/models'
+import { chosenFor, GettingStarted, modelUseLabels, modelUsesOf, textModelUses, usesText } from '@/features/models'
 import { confirmLeftMs, minutesLeftText, TaskList, taskPath, tasksNeedingYou, useTasks } from '@/features/tasks'
 import { globalBudgetTone, globalBudgetUsedUp, TrendChart } from '@/features/usage'
 import { exactUSD, formatUSD } from '@/shared/money'
@@ -19,7 +19,7 @@ const alertsTitle = '待处理'
 interface AlertBase {
   key: string
   title: string
-  detail: string
+  detail?: string
 }
 
 type Alert = AlertBase & ({ to: string, state?: ModelsPageState } | { retry: () => Promise<void> })
@@ -43,7 +43,7 @@ function budgetAlerts(budgets: Budgets): Alert[] {
     return []
   const texts = globalBudgetUsedUp(budgets)
     ? { title: '今日全局预算已用尽', detail: '智能对话仅响应超级用户，北京时间次日 0 点恢复。' }
-    : { title: `今日费用已达全局预算的 ${Math.floor(spent * 100 / limit)}%`, detail: '预算用尽后，智能对话仅响应超级用户。' }
+    : { title: `今日费用已达全局预算的 ${Math.floor(spent * 100 / limit)}%` }
   return [{ key: 'budget', ...texts, to: '/usage?tab=budgets' }]
 }
 
@@ -65,7 +65,6 @@ function modelAlerts(selection: ModelSelection): Alert[] {
   const unverified = chosen.filter(({ model }) => !model.verified).map(({ use, model }) => ({
     key: `unverified-${use}`,
     title: `${modelUseLabels[use]} ${model.model} 未验证`,
-    detail: `如果模型名称有误，${wrongNameEffects[use]}。`,
     to: '/models',
     state: { show: 'use', use } satisfies ModelsPageState,
   }))
@@ -178,7 +177,7 @@ function AlertsCard({ alerts }: { alerts: Alert[] }) {
               {'retry' in alert
                 ? <p className="font-medium break-words">{alert.title}</p>
                 : <RowLink to={alert.to} state={alert.state} className="break-words">{alert.title}</RowLink>}
-              <p className="line-clamp-2 text-13 break-words text-gray-900">{alert.detail}</p>
+              {alert.detail && <p className="line-clamp-2 text-13 break-words text-gray-900">{alert.detail}</p>}
             </div>
             {'retry' in alert
               ? <Button size="sm" busy={retrying === alert.key} blocked={retrying !== ''} onClick={() => void retry(alert.key, alert.retry)}>重试</Button>

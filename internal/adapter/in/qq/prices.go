@@ -18,7 +18,7 @@ const (
 	pricesShown       = 50
 	budgetCommandHelp = "用法：\n预算\n预算 个人 <美元>\n预算 全局 <美元>\n预算 个人 不限\n预算 全局 不限\n个人预算是每位用户每天的费用上限，全局预算是所有用户每天的费用合计上限，每天从北京时间 0 点起计算，超级用户不受限制"
 	unpricedNote      = "设置价格前的请求不计入预算，设置后补算。"
-	priceCommandHelp  = "用法：\n价格\n价格 <服务商> <模型> <输入> <输出> <缓存读取> <缓存写入> <1小时缓存写入>\n价格 删除 <服务商> <模型>\n未手动设置价格的模型按 models.dev 收录的官方接口价格计算。中转站的价格不同时需要手动设置，手动设置的价格优先，删除后改用 models.dev 的价格。单位为美元每百万 token，服务商不收费的项填 0，例如“价格 官方 claude-x 3 15 0.3 3.75 6”"
+	priceCommandHelp  = "用法：\n价格\n价格 <服务商> <模型> <输入> <输出> <缓存读取> <缓存写入> <1小时缓存写入>\n价格 删除 <服务商> <模型>\n没有手动设置时使用 models.dev 的价格。单位为美元每百万 token，服务商不收费的项填 0，例如“价格 官方 claude-x 3 15 0.3 3.75 6”"
 )
 
 func ratesText(r agentrules.Rates) string {
@@ -91,7 +91,7 @@ func (a *agentCommands) prices(c *zerino.Ctx, _ plugin.Workspace, su *llm.SuperU
 		if err := su.DeletePrice(c, args[1], args[2]); err != nil {
 			return err
 		}
-		return c.Reply(message.EscapeTags("已删除 " + args[1] + " 的 " + args[2] + " 手动设置的价格，models.dev 有该模型的价格时改用 models.dev 的价格"))
+		return c.Reply(message.EscapeTags("已删除 " + args[1] + " 的 " + args[2] + " 手动设置的价格"))
 	case len(args) == 7:
 		price, err := agentrules.ParseRates(args[2], args[3], args[4], args[5], args[6])
 		if err != nil {
@@ -156,8 +156,7 @@ func (a *agentCommands) budgets(c *zerino.Ctx, _ plugin.Workspace, su *llm.Super
 		}
 		text := personalBudget.name + "预算：" + personalBudget.limitText(report.Personal) +
 			"\n" + globalBudget.name + "预算：" + globalBudget.limitText(report.Global) +
-			"\n今天所有用户的费用：" + spendText(report.Today) +
-			"\n超级用户不受预算限制。"
+			"\n今天所有用户的费用：" + spendText(report.Today)
 		if sel.UnpricedUnderBudget() {
 			text += "\n当前模型未设置价格，" + unpricedNote
 		}

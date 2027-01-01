@@ -29,13 +29,12 @@ function TodaySpend({ budgets }: { budgets: Budgets }) {
 interface BudgetCardProps {
   scope: string
   title: string
-  description: string
   limit?: number
   refresh: () => Promise<void>
   children?: ReactNode
 }
 
-function BudgetCard({ scope, title, description, limit, refresh, children }: BudgetCardProps) {
+function BudgetCard({ scope, title, limit, refresh, children }: BudgetCardProps) {
   const formId = useId()
   const saving = useToastAction(refresh)
   const clearing = useToastAction(refresh)
@@ -78,7 +77,6 @@ function BudgetCard({ scope, title, description, limit, refresh, children }: Bud
   return (
     <Card
       title={title}
-      description={description}
       action={limit === undefined && <Status tone="gray">不限制</Status>}
       footer="每日北京时间 0 点重新计算。"
       footerAction={(
@@ -136,10 +134,10 @@ export function BudgetsPanel() {
           主模型未设置价格，费用不计入预算，设置价格后补算。
         </Note>
       )}
-      <BudgetCard scope={BudgetGlobal} title="全局预算" description="用尽后，智能对话仅响应超级用户。" limit={global} refresh={budgets.refresh}>
+      <BudgetCard scope={BudgetGlobal} title="全局预算" limit={global} refresh={budgets.refresh}>
         <TodaySpend budgets={budgets.data} />
       </BudgetCard>
-      <BudgetCard scope={BudgetPersonal} title="个人预算" description="用尽后，智能对话不再响应该用户，超级用户不受限制。" limit={personal} refresh={budgets.refresh} />
+      <BudgetCard scope={BudgetPersonal} title="个人预算" limit={personal} refresh={budgets.refresh} />
     </>
   )
 }

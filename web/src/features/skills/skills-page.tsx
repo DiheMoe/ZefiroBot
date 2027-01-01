@@ -28,7 +28,7 @@ export function SkillsPage() {
       <ErrorAlert error={skills.error} />
       {data && nearCatalogLimit(data) && (
         <Note tone={data.catalog_chars > data.catalog_limit ? 'red' : 'amber'} className="mb-6">
-          {`已启用技能的名称和描述共 ${formatCount(data.catalog_chars)} 个字符，上限 ${formatCount(data.catalog_limit)}。超过上限后无法启用更多技能，也无法加长已启用技能的描述。`}
+          {`已启用技能的名称和描述共 ${formatCount(data.catalog_chars)} 个字符，上限 ${formatCount(data.catalog_limit)}。`}
         </Note>
       )}
       <section ref={listRef} tabIndex={-1} aria-label="技能列表" className="focus:outline-none">

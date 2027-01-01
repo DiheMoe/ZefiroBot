@@ -106,7 +106,7 @@ body{margin:0}
 </style>
 <div class="list">
 <h1>汇率支持的货币和资产</h1>
-<div class="note">共 {{.Count}} 种。查询时可以写中文名、代码或常用别名，代码不分大小写；发“汇率 搜索 关键词”可以查别名</div>
+<div class="note">共 {{.Count}} 种</div>
 {{range .Sections}}<h2>{{.Name}}<span>{{len .Items}} 种</span></h2>
 <ul>{{range .Items}}<li><b>{{.Name}}</b><code>{{.Code}}</code></li>{{end}}</ul>
 {{end}}</div>

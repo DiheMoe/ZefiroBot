@@ -22,8 +22,8 @@ const (
 	imageBytesLimit = 2 << 20
 	listLimit       = 1500
 	confirmWord     = "确定"
-	askMemberText   = "请 @ 要删除问题的人~"
-	askQuestionText = "请发送要删除的问题~"
+	askMemberText   = "请 @ 要删除问题的人"
+	askQuestionText = "请发送要删除的问题"
 	notFoundText    = "我不记得“%s”这个问题"
 	noPairsText     = "本群没有设置任何问答"
 )
@@ -342,7 +342,7 @@ func (s *service) takeQuestion(ctx context.Context, call plugin.Call, d *memberD
 
 func (s *service) takeMember(ctx context.Context, call plugin.Call, d *memberDeletion) (plugin.Reply, plugin.Action, error) {
 	if len(call.Mentioned) == 0 {
-		return plugin.Reply{Text: "请 @ 要删除问题的人，放弃请发送 " + plugin.DialogCancelWord + "~"}, plugin.Retry, nil
+		return plugin.Reply{Text: "请 @ 要删除问题的人，放弃请发送 " + plugin.DialogCancelWord}, plugin.Retry, nil
 	}
 	deleted, err := s.pairs.Delete(ctx, call.Workspace, call.Mentioned[0], d.Question)
 	switch {
@@ -364,12 +364,12 @@ func (s *service) confirmDeleteAll(ctx context.Context, call plugin.Call, _ *con
 	case n == 0:
 		return plugin.Reply{Text: noPairsText}, plugin.End, nil
 	}
-	return plugin.Reply{Text: fmt.Sprintf("确定要删除本群的 %d 条问答吗？发送 %s 继续~", n, confirmWord)}, plugin.Next, nil
+	return plugin.Reply{Text: fmt.Sprintf("确定要删除本群的 %d 条问答吗？发送 %s 继续", n, confirmWord)}, plugin.Next, nil
 }
 
 func (s *service) deleteAll(ctx context.Context, call plugin.Call, _ *confirmation) (plugin.Reply, plugin.Action, error) {
 	if call.Args != confirmWord {
-		return plugin.Reply{Text: "已取消~"}, plugin.End, nil
+		return plugin.Reply{Text: "已取消"}, plugin.End, nil
 	}
 	n, err := s.pairs.DeleteAll(ctx, call.Workspace)
 	switch {

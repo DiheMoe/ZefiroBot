@@ -14,13 +14,6 @@ export const unsetTexts: Record<ModelUse, string> = {
   image: '未设置，每次由智能对话选择',
 }
 
-// 主程序核实不了也照样换上，而服务商回的“没有这个模型”不会让这一轮改用备用模型，所以名字写错的后果要说清楚。
-export const wrongNameEffects: Record<TextModelUse, string> = {
-  main: '所有提问都会失败',
-  compaction: '对话超过上限时的压缩会先失败再回退到主模型，闲置后的压缩、记忆自动整理和对话中修改记忆会失败',
-  fallback: '主模型出错时无法切换到备用模型',
-}
-
 export const textModelUses: TextModelUse[] = ['main', 'compaction', 'fallback']
 const allModelUses: ModelUse[] = [...textModelUses, 'image']
 

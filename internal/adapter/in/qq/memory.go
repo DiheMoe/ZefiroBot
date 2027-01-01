@@ -204,14 +204,14 @@ func (a *agentCommands) globalMemory(c *zerino.Ctx, _ plugin.Workspace, su *memo
 		if err != nil {
 			return err
 		}
-		return c.Reply(fmt.Sprintf("已添加全局记忆 #%d，所有群聊和私聊的下一次请求需要重建缓存", id))
+		return c.Reply(fmt.Sprintf("已添加全局记忆 #%d", id))
 	}
 	action, rest := memoryAction(args, []string{"删除"})
 	if id, ok := memoryID(rest); action == "删除" && ok {
 		if err := su.ForgetGlobalMemory(c, id); err != nil {
 			return err
 		}
-		return c.Reply(fmt.Sprintf("已删除全局记忆 #%d，所有群聊和私聊的下一次请求需要重建缓存", id))
+		return c.Reply(fmt.Sprintf("已删除全局记忆 #%d", id))
 	}
 	return c.Reply(globalMemoryCommandHelp)
 }

@@ -30,7 +30,6 @@ export function EffortDialog({ selection, refresh, onClose }: EffortDialogProps)
       title="设置推理强度"
       onClose={onClose}
       busy={action.pending}
-      notes={<p>更改后，各对话的下一次提问费用会升高。</p>}
       error={action.error}
       submit={{ label: '保存', form: formId, disabled: unchanged }}
     >

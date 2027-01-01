@@ -7,7 +7,6 @@ import (
 	"math/big"
 	"regexp"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
@@ -16,7 +15,6 @@ import (
 const (
 	defaultDays = 30
 	maxDays     = 365
-	listedDays  = 10
 	trendUsage  = "用法：汇率 走势 货币 [目标货币] [天数]，例如 汇率 走势 美元、汇率 走势 美元 日元 30天，目标货币默认人民币"
 )
 
@@ -80,65 +78,33 @@ func (s *service) trend(ctx context.Context, f []string) (plugin.Reply, error) {
 		}
 	}
 	fetched, errs := s.history.fetch(ctx, missing)
-	errByDay := map[string]error{}
 	var failed []error
 	for i, err := range errs {
 		switch {
 		case err == nil:
 			byDay[fetched[i].day()] = fetched[i]
-			continue
 		case !errors.Is(err, ErrNoSnapshot):
 			failed = append(failed, err)
 		}
-		errByDay[missing[i].Format(time.DateOnly)] = err
 	}
 	if len(failed) > 0 {
 		s.logger.WarnContext(ctx, "有些日子的历史汇率没取到", "days", len(failed), "error", failed[0])
 	}
 
 	t := trend{from: from, to: to}
-	var noData, unfetched []string
 	for day := since; !day.After(latest.Date); day = day.AddDate(0, 0, 1) {
-		key := day.Format(time.DateOnly)
-		snapshot, ok := byDay[key]
+		snapshot, ok := byDay[day.Format(time.DateOnly)]
 		if !ok {
-			if err := errByDay[key]; errors.Is(err, ErrNoSnapshot) || errors.Is(err, errWrongDay) {
-				noData = append(noData, key)
-			} else {
-				unfetched = append(unfetched, key)
-			}
 			continue
 		}
-		v, ok := snapshot.rate(from, to)
-		if !ok {
-			noData = append(noData, key)
-			continue
+		if v, ok := snapshot.rate(from, to); ok {
+			t.points = append(t.points, point{day: day, value: v})
 		}
-		t.points = append(t.points, point{day: day, value: v})
 	}
-	notes := gapNotes(noData, unfetched)
 	if len(t.points) < 2 {
-		return plugin.Reply{Text: strings.Join(append([]string{fmt.Sprintf("最近 %d 天能用的数据不到两天，画不出%s的走势", days, t.pair())}, notes...), "\n")}, nil
+		return plugin.Reply{Text: fmt.Sprintf("最近 %d 天能用的数据不到两天，画不出%s的走势", days, t.pair())}, nil
 	}
-	return plugin.Reply{Text: strings.Join(append([]string{t.summary()}, notes...), "\n"), HTML: t.html(notes)}, nil
-}
-
-func gapNotes(noData, unfetched []string) []string {
-	var notes []string
-	if len(noData) > 0 {
-		notes = append(notes, fmt.Sprintf("数据源没有这 %d 天的数据：%s", len(noData), listDays(noData)))
-	}
-	if len(unfetched) > 0 {
-		notes = append(notes, fmt.Sprintf("这 %d 天的数据没取到，稍后再查会重新获取：%s", len(unfetched), listDays(unfetched)))
-	}
-	return notes
-}
-
-func listDays(days []string) string {
-	if len(days) <= listedDays {
-		return strings.Join(days, "、")
-	}
-	return strings.Join(days[:listedDays], "、") + " 等"
+	return plugin.Reply{Text: t.summary(), HTML: t.html()}, nil
 }
 
 func (t trend) pair() string {

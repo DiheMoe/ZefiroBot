@@ -129,8 +129,6 @@ func monthTicks(from, to int64) []xTick {
 type chartView struct {
 	Name, Latest, Unit string
 	Change             string
-	Stats              []string
-	Notes              []string
 	Width, Height      float64
 	Left, Right        string
 	Top, Bottom        string
@@ -149,7 +147,7 @@ func px(v float64) string {
 	return strconv.FormatFloat(math.Round(v*10)/10, 'f', -1, 64)
 }
 
-func (t trend) view(notes []string) chartView {
+func (t trend) view() chartView {
 	values := make([]float64, len(t.points))
 	for i, p := range t.points {
 		values[i], _ = p.value.Float64()
@@ -170,18 +168,11 @@ func (t trend) view(notes []string) chartView {
 	}
 
 	m := t.marks()
-	short := func(p point) string { return p.day.Format("01-02") }
 	v := chartView{
-		Name:   t.pair(),
-		Latest: rateText(m.latest.value),
-		Unit:   t.to.name,
-		Stats: []string{
-			m.span(),
-			"最高 " + rateText(m.high.value) + "（" + short(m.high) + "）",
-			"最低 " + rateText(m.low.value) + "（" + short(m.low) + "）",
-		},
+		Name:     t.pair(),
+		Latest:   rateText(m.latest.value),
+		Unit:     t.to.name,
 		Change:   "区间涨跌 " + m.change(),
-		Notes:    notes,
 		Width:    svgWidth,
 		Height:   svgHeight,
 		Left:     px(left),
@@ -211,10 +202,10 @@ func (t trend) view(notes []string) chartView {
 	return v
 }
 
-func (t trend) html(notes []string) string {
+func (t trend) html() string {
 	var b strings.Builder
 	// 模板是固定的，执行出错只能是模板写错了。
-	if err := chartPage.Execute(&b, t.view(notes)); err != nil {
+	if err := chartPage.Execute(&b, t.view()); err != nil {
 		panic(err)
 	}
 	return b.String()
@@ -225,10 +216,7 @@ var chartPage = template.Must(template.New("chart").Parse(`<style>
 .chart .name{font-size:18px;line-height:26px;color:#6b7280}
 .chart .latest{margin-top:4px;font-size:52px;line-height:60px;font-weight:600;letter-spacing:-.02em}
 .chart .latest span{margin-left:8px;font-size:20px;font-weight:400;letter-spacing:0;color:#6b7280}
-.chart .stats{margin-top:8px;font-size:16px;line-height:24px;color:#374151}
 .chart .latest em{margin-left:16px;font-size:20px;font-style:normal;font-weight:400;letter-spacing:0;color:#374151}
-.chart .stats span+span{margin-left:24px}
-.chart .notes{margin-top:24px;font-size:14px;line-height:22px;color:#6b7280}
 .chart svg{display:block;margin-top:32px;overflow:visible}
 .chart text{font-size:15px;fill:#6b7280}
 .chart .grid{stroke:#eceef1}
@@ -240,7 +228,6 @@ var chartPage = template.Must(template.New("chart").Parse(`<style>
 <div class="chart">
 <div class="name">{{.Name}}</div>
 <div class="latest">{{.Latest}}<span>{{.Unit}}</span><em>{{.Change}}</em></div>
-<div class="stats">{{range .Stats}}<span>{{.}}</span>{{end}}</div>
 <svg width="{{.Width}}" height="{{.Height}}" viewBox="0 0 {{.Width}} {{.Height}}">
 <defs><linearGradient id="area" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2f80ed" stop-opacity=".12"/><stop offset="1" stop-color="#2f80ed" stop-opacity="0"/></linearGradient></defs>
 {{range .YTicks}}<line class="grid" x1="{{$.Left}}" x2="{{$.Right}}" y1="{{.At}}" y2="{{.At}}"/>
@@ -255,6 +242,5 @@ var chartPage = template.Must(template.New("chart").Parse(`<style>
 <circle class="extreme" cx="{{.Low.X}}" cy="{{.Low.Y}}" r="4.5"/>
 <circle class="dot" cx="{{.Last.X}}" cy="{{.Last.Y}}" r="5"/>
 </svg>
-{{if .Notes}}<div class="notes">{{range .Notes}}<div>{{.}}</div>{{end}}</div>{{end}}
 </div>
 `))

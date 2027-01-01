@@ -52,7 +52,7 @@ var imageModelStrengths = map[rules.ImageModel]string{
 func (l *loop) generateImageTool() plugin.Tool {
 	tool := plugin.Tool{
 		Name:        rules.GenerateImageTool,
-		Description: "按描述画一张图，或者修改、合成用户发来的图、你画过的图和取到的头像，和你的回答一起发给用户。流程图、示意图和数据图表不要用它，因为画出来的字和数字常常是错的。一次回答最多画一张，要等几十秒。",
+		Description: "按描述画一张图，或者修改、合成用户发来的图、你画过的图和取到的头像，和你的回答一起发给用户。流程图、示意图和数据图表不要用它。一次回答最多画一张，要等几十秒。",
 		Params: []plugin.Param{
 			{Name: "prompt", Description: "要画什么，写成一段完整的描述，包括主体、动作、场景、构图、光线、色调和风格。用户的要求都要写上，没说的由你补全。图上的文字原样写出来，并写明位置。改图时写明改哪里、改成什么样、其余保持不变，有几张原图时用第一张、第二张来指。画图的模型看不到聊天记录。", Type: plugin.ParamString, Required: true},
 			{Name: "images", Description: "要修改或者参考的图片的编号，用逗号隔开。", Type: plugin.ParamString},
@@ -180,7 +180,7 @@ func drawErrorText(err error) string {
 	case errors.Is(err, port.ErrRateLimited):
 		return "画图太频繁，被画图服务限流了。请告诉用户稍后再试。"
 	case errors.Is(err, port.ErrImageRefused):
-		return "画图服务没有给出图片，可能是它的内容过滤拦下的，也可能是这次没有画成。"
+		return "画图服务没有给出图片。"
 	case errors.Is(err, context.DeadlineExceeded):
 		return "画图超时了，这张图没有画出来。请告诉用户稍后再试。"
 	}

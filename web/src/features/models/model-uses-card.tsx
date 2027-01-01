@@ -8,7 +8,7 @@ import { formatCount } from '@/shared/count'
 import { Button, Card, Cell, DataTable, Disclosure, InlineError, List, ListItem, RowMenu, Status, useToast } from '@/shared/ui'
 import { LabeledValues } from './labeled-values'
 import { effortText } from './model-settings'
-import { chosenFor, modelUseLabels, rowIdFor, unsetTexts, wrongNameEffects } from './model-uses'
+import { chosenFor, modelUseLabels, rowIdFor, unsetTexts } from './model-uses'
 import { labeledRates, priceSourceLabel, rateFields, rateUnitText } from './rates'
 import { ContextLimitsDialog, EffortDialog, ImageModelDialog } from './setting-dialogs'
 
@@ -79,7 +79,7 @@ function CompactionRow({ selection, refresh, onPick, onSetPrice }: ModelUsesCard
   if (limits.data)
     menu.push({ label: '设置上下文压缩', onSelect: () => setEditing(true) })
   if (chosen.model !== '')
-    menu.push({ label: '清除压缩模型', onSelect: () => void action.perform(() => clearModel('compaction'), '压缩模型已清除，压缩时使用主模型') })
+    menu.push({ label: '清除压缩模型', onSelect: () => void action.perform(() => clearModel('compaction'), '压缩模型已清除') })
 
   return (
     <TextModelRow
@@ -113,7 +113,7 @@ function FallbackRow({ selection, refresh, onPick, onSetPrice }: ModelUsesCardPr
 
   // 清除以后这一行没有别的操作，菜单的按钮会消失，焦点交给“选择”，否则会落到页面开头。
   async function clear() {
-    if ((await action.perform(() => clearModel('fallback'), '备用模型已清除，主模型出错时回答失败')).ok)
+    if ((await action.perform(() => clearModel('fallback'), '备用模型已清除')).ok)
       pickRef.current?.focus()
   }
 
@@ -137,7 +137,7 @@ function ImageRow({ selection, providers, refresh }: ModelUsesCardProps) {
   const pickRef = useRef<HTMLButtonElement>(null)
 
   async function clear() {
-    if ((await action.perform(() => clearModel('image'), '默认画图模型已清除，每次由智能对话选择')).ok)
+    if ((await action.perform(() => clearModel('image'), '默认画图模型已清除')).ok)
       pickRef.current?.focus()
   }
 
@@ -240,12 +240,12 @@ function ModelUseRow({ use, purpose, chosen, details, menu, pickRef, action, onP
   )
 }
 
-function Issue({ title, detail, action }: { title: string, detail: string, action: ReactNode }) {
+function Issue({ title, detail, action }: { title: string, detail?: string, action: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
       <div className="min-w-0 flex-1 basis-60 space-y-0.5">
         <Status tone="amber">{title}</Status>
-        <p className="pl-4 text-13 text-gray-900">{detail}</p>
+        {detail && <p className="pl-4 text-13 text-gray-900">{detail}</p>}
       </div>
       {action}
     </div>
@@ -270,7 +270,6 @@ function Unverified({ use, chosen, action }: { use: TextModelUse, chosen: Chosen
   return (
     <Issue
       title="未验证"
-      detail={`如果模型名称有误，${wrongNameEffects[use]}。`}
       action={<Button size="sm" busy={verifying} blocked={action.pending} onClick={() => void verify()}>重新验证</Button>}
     />
   )

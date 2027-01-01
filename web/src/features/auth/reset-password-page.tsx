@@ -77,7 +77,7 @@ function ResetCommand({ reset, onRestart }: { reset: PasswordReset, onRestart: (
     return (
       <>
         <ResetTitle />
-        <ErrorAlert error="请求已过期。如果密码尚未重置，请重新申请。" />
+        <ErrorAlert error="请求已过期" />
         <Button variant="primary" onClick={onRestart} className="w-full">重新申请</Button>
         <BackToLogin />
       </>
@@ -96,7 +96,7 @@ function ResetCommand({ reset, onRestart }: { reset: PasswordReset, onRestart: (
           <code className="min-w-0 flex-1 font-mono text-13 break-all">{reset.command}</code>
           <CopyButton text={reset.command} label="复制命令" />
         </div>
-        <p className="text-13 text-gray-900">机器人会回复确认码，按提示发送后新密码生效。如果提示令牌无效，请检查账号名或 OpenID。</p>
+        <p className="text-13 text-gray-900">机器人会回复确认码，按提示发送后新密码生效。</p>
       </div>
       <BackToLogin />
     </>

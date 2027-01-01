@@ -8,7 +8,7 @@ import (
 )
 
 func listText() string {
-	return fmt.Sprintf("支持 %d 种货币和资产，列表见图片，也可以发“汇率 搜索 关键词”查找", len(currencies))
+	return fmt.Sprintf("支持 %d 种货币和资产，可以发“汇率 搜索 关键词”查找", len(currencies))
 }
 
 // 完全相同的排在最前面，然后是开头相同的。q 要先经过 normalize。
@@ -73,8 +73,7 @@ type listSection struct {
 
 type listItem struct{ Name, Code string }
 
-// ListPage 是“汇率 列表”那张图的页面，listimage 用它重新生成 list.png。
-func ListPage() string {
+func listHTML() string {
 	sections := make([]listSection, len(categoryNames))
 	for i, name := range categoryNames {
 		sections[i].Name = name
@@ -97,7 +96,7 @@ var listPage = template.Must(template.New("list").Parse(`<!doctype html>
 <meta charset="utf-8">
 <style>
 body{margin:0}
-.list{width:720px;padding:40px 40px 32px;box-sizing:border-box;background:#fff;color:#111827;font-family:Inter,"Noto Sans CJK SC",sans-serif}
+.list{padding:40px 40px 32px;background:#fff;color:#111827;font-family:Inter,"Noto Sans CJK SC",sans-serif}
 .list h1{margin:0;font-size:30px;line-height:40px;font-weight:600}
 .list .note{margin-top:6px;font-size:15px;line-height:22px;color:#6b7280}
 .list h2{margin:28px 0 8px;padding-bottom:6px;border-bottom:2px solid #2f80ed;font-size:19px;line-height:28px;font-weight:600;color:#2f80ed}

@@ -20,9 +20,6 @@ import (
 //go:embed help.md
 var help string
 
-//go:embed list.png
-var listImage []byte
-
 const ID = "exchange"
 
 const (
@@ -205,7 +202,7 @@ func (s *service) query(ctx context.Context, call plugin.Call) (plugin.Reply, er
 	case strings.HasPrefix(args, trendWord):
 		return s.trend(ctx, fields(strings.TrimPrefix(args, trendWord)))
 	case args == listWord:
-		return plugin.Reply{Text: listText(), Images: []plugin.Image{{ContentType: "image/png", Data: listImage}}}, nil
+		return plugin.Reply{Text: listText(), HTML: listHTML()}, nil
 	case strings.HasPrefix(args, searchWord):
 		return plugin.Reply{Text: search(strings.TrimSpace(strings.TrimPrefix(args, searchWord)))}, nil
 	}

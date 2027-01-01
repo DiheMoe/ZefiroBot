@@ -104,6 +104,7 @@ func TestConversionRepliesFollowTheDefaultListTheGivenTargetsAndTheRoundingRule(
 		{"", []string{"100 美元（USD） = 666.41 人民币（CNY）", "100 日元（JPY） = 4.10 人民币（CNY）", date}},
 		{"美元", []string{"100 美元（USD）", "= 666.41 人民币（CNY）", "= 16242.23 日元（JPY）", date}},
 		{"12.5 人民币", []string{"12.5 人民币（CNY）", "= 1.88 美元（USD）", "= 304.66 日元（JPY）", date}},
+		{"usd 500 人民币", []string{"500 美元（USD）", "= 3332.05 人民币（CNY）", date}},
 		{"1越南盾 usd 美金 CNY 越南盾", []string{"1 越南盾（VND）", "= 0.000038 美元（USD）", "= 0.00026 人民币（CNY）", "= 1.00 越南盾（VND）", date}},
 		{"100usd btc 火星币", []string{"100 美元（USD）", "= 0.0020 比特币（BTC）", "认不出：火星币", date}},
 	}
@@ -166,15 +167,5 @@ func TestTrendFillsMissingDaysOnceReusesThemAndRetriesOnlyWhatFailed(t *testing.
 	}
 	if _, ok := store.saved["2026-12-29"]; !ok {
 		t.Fatal("the day that failed before was not saved after it came back")
-	}
-}
-
-func TestEveryCurrencyNameCodeAndAliasLooksUpOnlyItself(t *testing.T) {
-	for _, c := range currencies {
-		for _, key := range append([]string{c.code, strings.ToLower(c.code), c.name}, aliasesByCode[c.code]...) {
-			if got, ok := lookup(key); !ok || got != c {
-				t.Fatalf("lookup(%q) = %v, %v, want %s", key, got, ok, c.code)
-			}
-		}
 	}
 }

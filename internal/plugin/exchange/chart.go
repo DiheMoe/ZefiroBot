@@ -172,7 +172,7 @@ func (t trend) view(notes []string) chartView {
 	m := t.marks()
 	short := func(p point) string { return p.day.Format("01-02") }
 	v := chartView{
-		Name:   t.pair() + " · " + dateNote,
+		Name:   t.pair() + "，" + dateNote,
 		Latest: rateText(m.latest.value),
 		Unit:   t.to.name,
 		Stats: []string{
@@ -227,7 +227,7 @@ var chartPage = template.Must(template.New("chart").Parse(`<style>
 .chart .latest span{margin-left:8px;font-size:20px;font-weight:400;letter-spacing:0;color:#6b7280}
 .chart .stats{margin-top:8px;font-size:16px;line-height:24px;color:#374151}
 .chart .latest em{margin-left:16px;font-size:20px;font-style:normal;font-weight:400;letter-spacing:0;color:#374151}
-.chart .stats span+span::before{content:"·";margin:0 8px;color:#9ca3af}
+.chart .stats span+span{margin-left:24px}
 .chart .notes{margin-top:24px;font-size:14px;line-height:22px;color:#6b7280}
 .chart svg{display:block;margin-top:32px;overflow:visible}
 .chart text{font-size:15px;fill:#6b7280}

@@ -122,27 +122,34 @@ func fields(s string) []string {
 // 不加空格时只有认得出的子命令或者货币才算汇率命令，否则“汇率怎么样”这样的话也会被当成命令。
 func isQuery(_ context.Context, call plugin.Call) (bool, error) {
 	switch {
-	case call.Args == listWord || strings.HasPrefix(call.Args, searchWord):
+	case call.Args == listWord:
 		return true, nil
+	case strings.HasPrefix(call.Args, searchWord):
+		q := normalize(strings.TrimPrefix(call.Args, searchWord))
+		return q == "" || len(matching(q)) > 0, nil
 	case strings.HasPrefix(call.Args, trendWord):
-		rest := strings.TrimPrefix(call.Args, trendWord)
-		return strings.TrimSpace(rest) == "" || knownSource(rest), nil
+		f := fields(strings.TrimPrefix(call.Args, trendWord))
+		if len(f) == 0 {
+			return true, nil
+		}
+		_, ok := lookup(f[0])
+		return ok, nil
 	}
-	return knownSource(call.Args), nil
-}
-
-func knownSource(args string) bool {
-	f := fields(args)
+	f := fields(call.Args)
 	if len(f) == 0 {
-		return false
+		return false, nil
 	}
-	_, _, ok := parseSource(f)
-	return ok
+	src, rest, ok := parseSource(f)
+	_, unknown := targetsOf(src.currency, rest)
+	return ok && len(unknown) == 0, nil
 }
 
-// 第一段可以是单独的金额，也可以是金额连着货币，金额和货币之间可以有空格。
+// 金额写在货币前后都行，连着写或者隔开都行。
 // 货币的代码可能以数字开头，例如 1INCH，所以先把整段当作货币查。
-var leadingAmount = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?`)
+var (
+	leadingAmount  = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?`)
+	trailingAmount = regexp.MustCompile(`^([^0-9]+)([0-9]+(?:\.[0-9]+)?)$`)
+)
 
 type source struct {
 	amount       Decimal
@@ -154,9 +161,16 @@ type source struct {
 // rest 是源货币后面的部分。ok 为 false 时 f 不是以金额或者货币开头的。
 func parseSource(f []string) (src source, rest []string, ok bool) {
 	src.amount, src.amountOK = defaultAmount, true
+	if m := trailingAmount.FindStringSubmatch(f[0]); m != nil {
+		f = append(m[1:3:3], f[1:]...)
+	}
 	if c, found := lookup(f[0]); found {
-		src.currency = c
-		return src, f[1:], true
+		src.currency, rest = c, f[1:]
+		if len(rest) > 0 && leadingAmount.FindString(rest[0]) == rest[0] {
+			src.amount, src.amountOK = parseAmount(rest[0])
+			rest = rest[1:]
+		}
+		return src, rest, true
 	}
 	if number := leadingAmount.FindString(f[0]); number == f[0] {
 		if len(f) < 2 {

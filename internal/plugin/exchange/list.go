@@ -11,11 +11,8 @@ func listText() string {
 	return fmt.Sprintf("支持 %d 种货币和资产，列表见图片，也可以发“汇率 搜索 关键词”查找", len(currencies))
 }
 
-func search(query string) string {
-	q := normalize(query)
-	if q == "" {
-		return "用法：汇率 搜索 关键词，关键词可以是中文名、代码或别名的一部分，例如 汇率 搜索 法郎"
-	}
+// 完全相同的排在最前面，然后是开头相同的。q 要先经过 normalize。
+func matching(q string) []currency {
 	type match struct {
 		c    currency
 		rank int
@@ -38,14 +35,27 @@ func search(query string) string {
 			found = append(found, match{c, rank})
 		}
 	}
+	slices.SortStableFunc(found, func(a, b match) int { return a.rank - b.rank })
+	sorted := make([]currency, len(found))
+	for i, m := range found {
+		sorted[i] = m.c
+	}
+	return sorted
+}
+
+func search(query string) string {
+	q := normalize(query)
+	if q == "" {
+		return "用法：汇率 搜索 关键词，关键词可以是中文名、代码或别名的一部分，例如 汇率 搜索 法郎"
+	}
+	found := matching(q)
 	if len(found) == 0 {
 		return fmt.Sprintf("没有找到和“%s”相关的货币，可以发“汇率 列表”看全部", query)
 	}
-	slices.SortStableFunc(found, func(a, b match) int { return a.rank - b.rank })
 	lines := []string{fmt.Sprintf("找到 %d 个和“%s”相关的货币：", len(found), query)}
-	for _, m := range found[:min(len(found), searchLimit)] {
-		line := m.c.name + " " + m.c.code
-		if a := aliasesByCode[m.c.code]; len(a) > 0 {
+	for _, c := range found[:min(len(found), searchLimit)] {
+		line := c.name + " " + c.code
+		if a := aliasesByCode[c.code]; len(a) > 0 {
 			line += "，别名：" + strings.Join(a, "、")
 		}
 		lines = append(lines, line)

@@ -1,17 +1,18 @@
 package exchange
 
 import (
+	"cmp"
 	"context"
 	_ "embed"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"math/big"
 	"regexp"
-	"strconv"
+	"slices"
 	"strings"
 	"time"
-
-	"github.com/DiheMoe/ZefiroBot/internal/lib/timezone"
 
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 )
@@ -19,31 +20,36 @@ import (
 //go:embed help.md
 var help string
 
+const ID = "exchange"
+
 const (
-	syncEvery     = 30 * time.Minute
-	defaultDays   = 30
-	maxDays       = 365
-	usage         = "用法：汇率 <货币> [数额]，或者 汇率走势 <货币> [天数]，例如 汇率 美元 500、汇率走势 USD 90。货币可以使用代码或中文名"
-	unknownText   = "不支持该货币，请使用货币代码或中文名，例如 USD 或 美元"
-	noDataText    = "暂无该货币的牌价，请稍后再试"
-	amountUsage   = "数额必须大于 0，最多 12 位整数和 6 位小数"
-	publishLayout = "2006-01-02 15:04:05"
+	usage       = "用法：汇率 [金额]货币 [目标货币...]，例如 汇率 100美元 日元 欧元；汇率 走势 美元 [日元] [30天]；汇率 列表；汇率 搜索 关键词"
+	amountUsage = "金额必须大于 0，最多 12 位整数和 6 位小数"
+	dateNote    = "每日参考汇率，不是银行结售汇牌价"
+	searchLimit = 20
 )
 
-var defaultAmount = Decimal{Units: 100}
+var (
+	defaultAmount = Decimal{Units: 100}
+	// 第一种是没写目标货币、也没写源货币时折算成的货币。
+	defaultList = []string{"CNY", "USD", "JPY"}
+)
 
-type Rates interface {
-	// 同一种货币同一个发布时间已经存过的要跳过，返回的是新存下的条数。
-	Save(ctx context.Context, rates []Rate) (int, error)
-	Latest(ctx context.Context, code string) (rate Rate, ok bool, err error)
-	// Middles 必须按发布时间从早到晚排列，newTrend 依赖这个顺序。
-	Middles(ctx context.Context, code string, since time.Time) ([]Point, error)
+type Snapshots interface {
+	// 同一天已经存过时跳过，存着的快照不改。
+	Save(ctx context.Context, s Snapshot) error
+	// Between 按日期从早到晚返回 since 到 until 之间（含两头）存着的快照，Rates 里只有 codes 里的货币。
+	Between(ctx context.Context, since, until time.Time, codes []string) ([]Snapshot, error)
 }
 
-// 知道是来源那边的故障时，Fetch 要返回包着 *Unavailable 的错误。
+// 知道是数据源那边的故障时，要返回包着 *Unavailable 的错误。
 type Source interface {
-	Fetch(ctx context.Context) ([]Rate, error)
+	Latest(ctx context.Context) (Snapshot, error)
+	// 数据源没有这一天的数据时返回 ErrNoSnapshot。
+	Day(ctx context.Context, day time.Time) (Snapshot, error)
 }
+
+var ErrNoSnapshot = errors.New("数据源没有这一天的汇率")
 
 // Reason 原样回复给用户，不能带内部的地址，Err 只进日志。
 type Unavailable struct {
@@ -60,13 +66,13 @@ func (e *Unavailable) Error() string {
 
 func (e *Unavailable) Unwrap() error { return e.Err }
 
-func New(rates Rates, source Source) plugin.Plugin {
-	s := &service{rates: rates, source: source}
+func New(snapshots Snapshots, source Source, logger *slog.Logger) plugin.Plugin {
+	s := &service{snapshots: snapshots, source: source, logger: logger, history: newHistory(snapshots, source, logger)}
 	return plugin.Plugin{
 		Descriptor: plugin.Descriptor{
-			ID:               "exchange",
+			ID:               ID,
 			Name:             "汇率",
-			Summary:          "查询中国银行的外汇牌价和走势，例如“汇率 美元”",
+			Summary:          "按每日参考汇率换算货币、查看走势，例如“汇率 100美元”",
 			Help:             help,
 			Workspaces:       []plugin.WorkspaceKind{plugin.Group, plugin.Private},
 			DefaultEnabled:   true,
@@ -74,87 +80,113 @@ func New(rates Rates, source Source) plugin.Plugin {
 		},
 		Commands: []plugin.Command{
 			{Names: []string{"汇率"}, Permission: plugin.Everyone, Kind: plugin.RecognizableArgs(isQuery), Run: s.query},
-			{Names: []string{"更新汇率", "同步汇率"}, Permission: plugin.SuperUserOnly, Kind: plugin.NoArgs, Run: s.syncNow},
 		},
 		Tools: []plugin.Tool{{
-			Name:        "exchange_rate",
-			Description: "查中国银行最新的外汇牌价，把外币折算成人民币。用户问汇率、外币能换多少人民币时调用，不要自己编。",
+			Name: "exchange_rate",
+			Description: "按数据源最新一天的每日参考汇率换算货币，支持法币、贵金属和加密资产。用户问汇率、一笔钱能换多少别的货币时调用，不要自己编。" +
+				"这不是银行的结售汇牌价，也没有日内报价。",
 			Params: []plugin.Param{
-				{Name: "currency", Description: "ISO 4217 代码或中文名，例如 USD、日元。", Type: plugin.ParamString, Required: true},
-				{Name: "amount", Description: "外币的数额，默认 100。", Type: plugin.ParamNumber},
+				{Name: "from", Description: "源货币的代码、中文名或常用别名，例如 USD、日元、美金。", Type: plugin.ParamString, Required: true},
+				{Name: "to", Description: "目标货币，写法同 from，默认人民币。", Type: plugin.ParamString},
+				{Name: "amount", Description: "源货币的金额，默认 100。", Type: plugin.ParamNumber},
 			},
-			Returns: `{"code", "name": 中文名, "amount", "published_at": 发布时间，RFC 3339 格式的北京时间, "per_100": 每 100 外币的牌价, "converted": 这笔外币折合的人民币}。` +
-				`per_100 和 converted 都是 {"spot_buy": 现汇买入价, "cash_buy": 现钞买入价, "spot_sell": 现汇卖出价, "cash_sell": 现钞卖出价, "middle": 中行折算价}，单位是元，中行没有公布的价是 null。`,
+			Returns:    `{"date": 数据的日期，YYYY-MM-DD, "from": {"code", "name": 中文名}, "to": {"code", "name"}, "amount": 源货币的金额, "result": 折合的目标货币，两位小数或两位有效数字, "rate": 1 源货币折合的目标货币}。`,
 			Permission: plugin.Everyone,
 			Run:        s.rateTool,
 		}},
-		Jobs: []plugin.Job{{Name: "sync", Every: syncEvery, Run: s.sync}},
 	}
 }
 
 type service struct {
-	rates  Rates
-	source Source
+	snapshots Snapshots
+	source    Source
+	logger    *slog.Logger
+	history   *history
 }
 
-type request struct {
-	trend    bool
-	currency string
-	number   string
+const (
+	trendWord  = "走势"
+	listWord   = "列表"
+	searchWord = "搜索"
+)
+
+var separators = regexp.MustCompile(`[\s,，、]+`)
+
+func fields(s string) []string {
+	return slices.DeleteFunc(separators.Split(strings.TrimSpace(s), -1), func(f string) bool { return f == "" })
 }
 
-const trendWord = "走势"
-
-var grammar = regexp.MustCompile(`^(` + trendWord + `)?\s*([0-9.]+)?\s*([^\s0-9.]+)\s*([0-9.]+)?$`)
-
-func parseRequest(args string) (request, bool) {
-	m := grammar.FindStringSubmatch(args)
-	if m == nil || m[2] != "" && m[4] != "" || m[3] == trendWord {
-		return request{}, false
-	}
-	return request{trend: m[1] != "", currency: m[3], number: m[2] + m[4]}, true
-}
-
-// 不加空格时只认得出货币的才算汇率命令，否则“汇率怎么样”这样的话也会被当成命令。
-// 只有“汇率走势”时也算，这样能回复用法。
+// 不加空格时只有认得出的子命令或者货币才算汇率命令，否则“汇率怎么样”这样的话也会被当成命令。
 func isQuery(_ context.Context, call plugin.Call) (bool, error) {
-	if call.Args == trendWord {
+	switch {
+	case call.Args == listWord:
 		return true, nil
+	case strings.HasPrefix(call.Args, searchWord):
+		q := normalize(strings.TrimPrefix(call.Args, searchWord))
+		return q == "" || len(matching(q)) > 0, nil
+	case strings.HasPrefix(call.Args, trendWord):
+		f := fields(strings.TrimPrefix(call.Args, trendWord))
+		if len(f) == 0 {
+			return true, nil
+		}
+		_, ok := lookup(f[0])
+		return ok, nil
 	}
-	req, ok := parseRequest(call.Args)
-	if !ok {
+	f := fields(call.Args)
+	if len(f) == 0 {
 		return false, nil
 	}
-	_, ok = lookup(req.currency)
-	return ok, nil
+	src, rest, ok := parseSource(f)
+	_, unknown := targetsOf(src.currency, rest)
+	return ok && len(unknown) == 0, nil
 }
 
-func (s *service) query(ctx context.Context, call plugin.Call) (plugin.Reply, error) {
-	req, ok := parseRequest(call.Args)
-	if !ok {
-		return plugin.Reply{Text: usage}, nil
+// 金额写在货币前后都行，连着写或者隔开都行。
+// 货币的代码可能以数字开头，例如 1INCH，所以先把整段当作货币查。
+var (
+	leadingAmount  = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?`)
+	trailingAmount = regexp.MustCompile(`^([^0-9]+)([0-9]+(?:\.[0-9]+)?)$`)
+)
+
+type source struct {
+	amount       Decimal
+	amountOK     bool
+	currency     currency
+	currencyText string
+}
+
+// rest 是源货币后面的部分。ok 为 false 时 f 不是以金额或者货币开头的。
+func parseSource(f []string) (src source, rest []string, ok bool) {
+	src.amount, src.amountOK = defaultAmount, true
+	if m := trailingAmount.FindStringSubmatch(f[0]); m != nil {
+		f = append(m[1:3:3], f[1:]...)
 	}
-	c, ok := lookup(req.currency)
-	if !ok {
-		return plugin.Reply{Text: unknownText}, nil
+	if c, found := lookup(f[0]); found {
+		src.currency, rest = c, f[1:]
+		if len(rest) > 0 && leadingAmount.FindString(rest[0]) == rest[0] {
+			src.amount, src.amountOK = parseAmount(rest[0])
+			rest = rest[1:]
+		}
+		return src, rest, true
 	}
-	if req.trend {
-		return s.trend(ctx, c, req.number)
+	if number := leadingAmount.FindString(f[0]); number == f[0] {
+		if len(f) < 2 {
+			return source{}, nil, false
+		}
+		src.amount, src.amountOK = parseAmount(number)
+		src.currency, ok = lookup(f[1])
+		src.currencyText = f[1]
+		return src, f[2:], ok
 	}
-	amount := defaultAmount
-	if req.number != "" {
-		if amount, ok = parseAmount(req.number); !ok {
-			return plugin.Reply{Text: amountUsage}, nil
+	src.currencyText = f[0]
+	for number := leadingAmount.FindString(f[0]); number != ""; number = number[:len(number)-1] {
+		if c, found := lookup(f[0][len(number):]); found {
+			src.amount, src.amountOK = parseAmount(number)
+			src.currency = c
+			return src, f[1:], true
 		}
 	}
-	r, ok, err := s.rates.Latest(ctx, c.code)
-	if err != nil {
-		return plugin.Reply{}, err
-	}
-	if !ok {
-		return plugin.Reply{Text: noDataText}, nil
-	}
-	return plugin.Reply{Text: quoteMarkdown(c, r, amount), Markdown: true}, nil
+	return src, f[1:], false
 }
 
 func parseAmount(s string) (Decimal, bool) {
@@ -162,98 +194,135 @@ func parseAmount(s string) (Decimal, bool) {
 	return d, ok && d.Units > 0
 }
 
-func publishedLine(r Rate) string {
-	return fmt.Sprintf("发布时间：%s（北京时间），单位：元", r.PublishedAt.In(timezone.Beijing).Format(publishLayout))
-}
-
-func quoteMarkdown(c currency, r Rate, amount Decimal) string {
-	var b strings.Builder
-	fmt.Fprintf(&b, "**%s %s（%s）兑人民币**\n\n", amount, c.name, c.code)
-	fmt.Fprintf(&b, "发布时间：%s\n\n", r.PublishedAt.In(timezone.Beijing).Format(publishLayout))
-	b.WriteString("|  | 折合人民币 |\n| --- | ---: |\n")
-	yuan := converted(r, amount)
-	for i := range priceLabels {
-		fmt.Fprintf(&b, "| %s | %s |\n", priceLabels[i], yuan[i])
+func (s *service) query(ctx context.Context, call plugin.Call) (plugin.Reply, error) {
+	args := strings.TrimSpace(call.Args)
+	switch {
+	case args == "":
+		return s.defaults(ctx)
+	case strings.HasPrefix(args, trendWord):
+		return s.trend(ctx, fields(strings.TrimPrefix(args, trendWord)))
+	case args == listWord:
+		return plugin.Reply{Text: listText(), HTML: listHTML()}, nil
+	case strings.HasPrefix(args, searchWord):
+		return plugin.Reply{Text: search(strings.TrimSpace(strings.TrimPrefix(args, searchWord)))}, nil
 	}
-	return strings.TrimSuffix(b.String(), "\n")
-}
-
-func quoteText(c currency, r Rate, amount Decimal) string {
-	lines := []string{fmt.Sprintf("%s %s（%s）折合人民币", amount, c.name, c.code)}
-	perHundred := amount.rat().Cmp(defaultAmount.rat()) == 0
-	yuan := converted(r, amount)
-	for i, p := range published(r) {
-		line := priceLabels[i] + "：" + yuan[i]
-		if p != missing && !perHundred {
-			line += fmt.Sprintf("（中行牌价每 100 %s %s）", c.name, p)
+	src, rest, ok := parseSource(fields(args))
+	switch {
+	case !ok && src.currencyText == "":
+		return plugin.Reply{Text: usage}, nil
+	case !ok:
+		return plugin.Reply{Text: fmt.Sprintf("认不出货币“%s”，可以发“汇率 搜索 关键词”查找", src.currencyText)}, nil
+	case !src.amountOK:
+		return plugin.Reply{Text: amountUsage}, nil
+	}
+	targets, unknown := targetsOf(src.currency, rest)
+	if len(targets) == 0 {
+		return plugin.Reply{Text: fmt.Sprintf("认不出目标货币：%s，可以发“汇率 搜索 关键词”查找", strings.Join(unknown, "、"))}, nil
+	}
+	snapshot, reply, ok := s.latest(ctx)
+	if !ok {
+		return reply, nil
+	}
+	lines := []string{src.amount.String() + " " + src.currency.label()}
+	for _, t := range targets {
+		v, ok := snapshot.convert(src.amount, src.currency, t)
+		if !ok {
+			lines = append(lines, fmt.Sprintf("= ？%s：数据源这天没有它的汇率", t.label()))
+			continue
 		}
-		lines = append(lines, line)
+		lines = append(lines, "= "+amountText(v)+" "+t.label())
 	}
-	return strings.Join(append(lines, publishedLine(r)), "\n")
+	if len(unknown) > 0 {
+		lines = append(lines, "认不出："+strings.Join(unknown, "、"))
+	}
+	return plugin.Reply{Text: strings.Join(append(lines, dateLine(snapshot)), "\n")}, nil
 }
 
-func quoteData(c currency, r Rate, amount Decimal) (json.RawMessage, error) {
-	return json.Marshal(struct {
-		Code        string         `json:"code"`
-		Name        string         `json:"name"`
-		Amount      json.Number    `json:"amount"`
-		PublishedAt string         `json:"published_at"`
-		Per100      map[string]any `json:"per_100"`
-		Converted   map[string]any `json:"converted"`
-	}{
-		Code:        c.code,
-		Name:        c.name,
-		Amount:      json.Number(amount.String()),
-		PublishedAt: r.PublishedAt.In(timezone.Beijing).Format(time.RFC3339),
-		Per100:      pricesByKey(published(r)),
-		Converted:   pricesByKey(converted(r, amount)),
-	})
-}
-
-func pricesByKey(prices [5]string) map[string]any {
-	byKey := map[string]any{}
-	for i, price := range prices {
-		byKey[priceKeys[i]] = nil
-		if price != missing {
-			byKey[priceKeys[i]] = json.Number(price)
+// 没写目标时按默认列表的顺序，去掉源货币自己。写了的按写的顺序去重，可以是源货币自己。
+func targetsOf(src currency, rest []string) (targets []currency, unknown []string) {
+	if len(rest) == 0 {
+		for _, code := range defaultList {
+			if code != src.code {
+				c, _ := lookup(code)
+				targets = append(targets, c)
+			}
+		}
+		return targets, nil
+	}
+	for _, text := range rest {
+		c, ok := lookup(text)
+		switch {
+		case !ok:
+			if !slices.Contains(unknown, text) {
+				unknown = append(unknown, text)
+			}
+		case !slices.Contains(targets, c):
+			targets = append(targets, c)
 		}
 	}
-	return byKey
+	return targets, unknown
 }
 
-func (s *service) trend(ctx context.Context, c currency, number string) (plugin.Reply, error) {
-	days := defaultDays
-	if number != "" {
-		n, err := strconv.Atoi(number)
-		if err != nil || n < 1 || n > maxDays {
-			return plugin.Reply{Text: fmt.Sprintf("天数必须是 1 到 %d 之间的整数", maxDays)}, nil
-		}
-		days = n
+func (s *service) defaults(ctx context.Context) (plugin.Reply, error) {
+	snapshot, reply, ok := s.latest(ctx)
+	if !ok {
+		return reply, nil
 	}
-	y, m, d := time.Now().In(timezone.Beijing).Date()
-	since := time.Date(y, m, d-(days-1), 0, 0, 0, 0, timezone.Beijing)
-	points, err := s.rates.Middles(ctx, c.code, since)
+	to, _ := lookup(defaultList[0])
+	var lines []string
+	for _, code := range defaultList[1:] {
+		from, _ := lookup(code)
+		v, ok := snapshot.convert(defaultAmount, from, to)
+		if !ok {
+			lines = append(lines, fmt.Sprintf("%s %s = ？数据源这天没有它的汇率", defaultAmount, from.label()))
+			continue
+		}
+		lines = append(lines, fmt.Sprintf("%s %s = %s %s", defaultAmount, from.label(), amountText(v), to.label()))
+	}
+	return plugin.Reply{Text: strings.Join(append(lines, dateLine(snapshot)), "\n")}, nil
+}
+
+func dateLine(s Snapshot) string {
+	return "数据日期：" + s.day() + "，" + dateNote
+}
+
+// 每次查询都向数据源要最新的数据，取到的快照存下来给走势用。
+// ok 为 false 时 reply 是说明数据源故障的回复。
+func (s *service) latest(ctx context.Context) (snapshot Snapshot, reply plugin.Reply, ok bool) {
+	snapshot, err := s.source.Latest(ctx)
 	if err != nil {
-		return plugin.Reply{}, err
+		return Snapshot{}, plugin.Reply{Text: s.unavailable(ctx, err)}, false
 	}
-	if len(points) == 0 {
-		return plugin.Reply{Text: fmt.Sprintf("最近 %d 天暂无牌价", days)}, nil
+	s.history.keep(ctx, snapshot)
+	return snapshot, plugin.Reply{}, true
+}
+
+// 数据源的故障都要明确告诉用户，原因只用 Unavailable.Reason，因为原始的错误里可能有内部的地址。
+func (s *service) unavailable(ctx context.Context, err error) string {
+	s.logger.WarnContext(ctx, "没取到最新的汇率", "error", err)
+	reason := "汇率数据源暂时不可用"
+	if u, ok := errors.AsType[*Unavailable](err); ok {
+		reason = u.Reason
 	}
-	t := newTrend(c, days, points)
-	return plugin.Reply{Text: t.summary(), HTML: t.html()}, nil
+	return "没取到最新的汇率：" + reason + "，请稍后再试"
 }
 
 func (s *service) rateTool(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
 	var args struct {
-		Currency string      `json:"currency"`
-		Amount   json.Number `json:"amount"`
+		From   string      `json:"from"`
+		To     string      `json:"to"`
+		Amount json.Number `json:"amount"`
 	}
 	if err := json.Unmarshal(call.Args, &args); err != nil {
 		return plugin.ToolReply{}, fmt.Errorf("解析 exchange_rate 的参数：%w", err)
 	}
-	c, ok := lookup(args.Currency)
+	from, ok := lookup(args.From)
 	if !ok {
-		return plugin.ToolReply{Text: unknownText, Error: true}, nil
+		return plugin.ToolReply{Text: "认不出 from 的货币", Error: true}, nil
+	}
+	to, ok := lookup(cmp.Or(args.To, defaultList[0]))
+	if !ok {
+		return plugin.ToolReply{Text: "认不出 to 的货币", Error: true}, nil
 	}
 	amount := defaultAmount
 	if args.Amount != "" {
@@ -261,49 +330,27 @@ func (s *service) rateTool(ctx context.Context, call plugin.ToolCall) (plugin.To
 			return plugin.ToolReply{Text: amountUsage, Error: true}, nil
 		}
 	}
-	r, ok, err := s.rates.Latest(ctx, c.code)
-	if err != nil {
-		return plugin.ToolReply{}, err
-	}
+	snapshot, reply, ok := s.latest(ctx)
 	if !ok {
-		return plugin.ToolReply{Text: noDataText, Error: true}, nil
+		return plugin.ToolReply{Text: reply.Text, Error: true}, nil
 	}
-	data, err := quoteData(c, r, amount)
-	return plugin.ToolReply{Text: quoteText(c, r, amount), Data: data}, err
-}
-
-func (s *service) sync(ctx context.Context) error {
-	rates, err := s.source.Fetch(ctx)
-	if err != nil {
-		return err
+	rate, ok := snapshot.rate(from, to)
+	if !ok {
+		return plugin.ToolReply{Text: "数据源最新一天没有这两种货币之一的汇率", Error: true}, nil
 	}
-	_, err = s.rates.Save(ctx, rates)
-	return err
-}
-
-// 来源的故障回复给超级用户看。
-// 别的失败返回错误，由平台记日志，不写进回复，因为原始的错误里可能写着容器内部的地址，而命令可能发在群里。
-func (s *service) syncNow(ctx context.Context, _ plugin.Call) (plugin.Reply, error) {
-	rates, err := s.source.Fetch(ctx)
-	if err != nil {
-		if u, ok := errors.AsType[*Unavailable](err); ok {
-			return plugin.Reply{Text: u.Reason}, nil
-		}
-		return plugin.Reply{}, err
+	result := amountText(new(big.Rat).Mul(rate, amount.rat()))
+	type named struct {
+		Code string `json:"code"`
+		Name string `json:"name"`
 	}
-	stored, err := s.rates.Save(ctx, rates)
-	if err != nil {
-		return plugin.Reply{}, err
-	}
-	var latest time.Time
-	for _, r := range rates {
-		if r.PublishedAt.After(latest) {
-			latest = r.PublishedAt
-		}
-	}
-	when := latest.In(timezone.Beijing).Format(publishLayout)
-	if stored == 0 {
-		return plugin.Reply{Text: fmt.Sprintf("牌价无变化，最新发布时间为 %s（北京时间）", when)}, nil
-	}
-	return plugin.Reply{Text: fmt.Sprintf("已更新 %d 种货币的牌价，最新发布时间为 %s（北京时间）", stored, when)}, nil
+	data, err := json.Marshal(struct {
+		Date   string      `json:"date"`
+		From   named       `json:"from"`
+		To     named       `json:"to"`
+		Amount json.Number `json:"amount"`
+		Result json.Number `json:"result"`
+		Rate   json.Number `json:"rate"`
+	}{snapshot.day(), named{from.code, from.name}, named{to.code, to.name}, json.Number(amount.String()), json.Number(result), json.Number(rateText(rate))})
+	text := fmt.Sprintf("%s %s = %s %s\n%s", amount, from.label(), result, to.label(), dateLine(snapshot))
+	return plugin.ToolReply{Text: text, Data: data}, err
 }

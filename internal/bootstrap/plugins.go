@@ -15,7 +15,7 @@ import (
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin/dice"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin/exchange"
-	"github.com/DiheMoe/ZefiroBot/internal/plugin/exchange/bankofchina"
+	"github.com/DiheMoe/ZefiroBot/internal/plugin/exchange/currencyapi"
 	exchangepg "github.com/DiheMoe/ZefiroBot/internal/plugin/exchange/postgres"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin/imagesearch"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin/imagesearch/saucenao"
@@ -47,7 +47,9 @@ type installedPlugin struct {
 
 var installedPlugins = []installedPlugin{
 	{build: func(pluginDeps) plugin.Plugin { return dice.New() }},
-	{build: func(d pluginDeps) plugin.Plugin { return exchange.New(exchangepg.New(d.pool), bankofchina.New()) }, migrations: exchangepg.Migrations},
+	{build: func(d pluginDeps) plugin.Plugin {
+		return exchange.New(exchangepg.New(d.pool), currencyapi.New(), d.logger.With("plugin", exchange.ID))
+	}, migrations: exchangepg.Migrations},
 	{build: func(d pluginDeps) plugin.Plugin {
 		return reminder.New(reminderpg.New(d.pool), d.messenger(reminder.ID))
 	}, migrations: reminderpg.Migrations},

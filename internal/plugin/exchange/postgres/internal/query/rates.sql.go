@@ -10,64 +10,36 @@ import (
 	"time"
 )
 
-const latestRate = `-- name: LatestRate :one
-SELECT published_at, COALESCE(buying::text, '')::text AS buying, COALESCE(cash_buying::text, '')::text AS cash_buying,
-    COALESCE(selling::text, '')::text AS selling, COALESCE(cash_selling::text, '')::text AS cash_selling, middle::text AS middle
-FROM exchange.rates
-WHERE code = $1
-ORDER BY published_at DESC
-LIMIT 1
+const dailyRates = `-- name: DailyRates :many
+SELECT day, COALESCE((
+    SELECT jsonb_object_agg(key, value) FROM jsonb_each(rates) WHERE key = ANY($1::text[])
+), '{}')::text AS rates
+FROM exchange.daily_rates
+WHERE day BETWEEN $2 AND $3
+ORDER BY day
 `
 
-type LatestRateRow struct {
-	PublishedAt time.Time
-	Buying      string
-	CashBuying  string
-	Selling     string
-	CashSelling string
-	Middle      string
-}
-
-func (q *Queries) LatestRate(ctx context.Context, code string) (LatestRateRow, error) {
-	row := q.db.QueryRow(ctx, latestRate, code)
-	var i LatestRateRow
-	err := row.Scan(
-		&i.PublishedAt,
-		&i.Buying,
-		&i.CashBuying,
-		&i.Selling,
-		&i.CashSelling,
-		&i.Middle,
-	)
-	return i, err
-}
-
-const middles = `-- name: Middles :many
-SELECT published_at, middle::text AS middle FROM exchange.rates
-WHERE code = $1 AND published_at >= $2
-ORDER BY published_at
-`
-
-type MiddlesParams struct {
-	Code  string
+type DailyRatesParams struct {
+	Codes []string
 	Since time.Time
+	Until time.Time
 }
 
-type MiddlesRow struct {
-	PublishedAt time.Time
-	Middle      string
+type DailyRatesRow struct {
+	Day   time.Time
+	Rates string
 }
 
-func (q *Queries) Middles(ctx context.Context, arg MiddlesParams) ([]MiddlesRow, error) {
-	rows, err := q.db.Query(ctx, middles, arg.Code, arg.Since)
+func (q *Queries) DailyRates(ctx context.Context, arg DailyRatesParams) ([]DailyRatesRow, error) {
+	rows, err := q.db.Query(ctx, dailyRates, arg.Codes, arg.Since, arg.Until)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var items []MiddlesRow
+	var items []DailyRatesRow
 	for rows.Next() {
-		var i MiddlesRow
-		if err := rows.Scan(&i.PublishedAt, &i.Middle); err != nil {
+		var i DailyRatesRow
+		if err := rows.Scan(&i.Day, &i.Rates); err != nil {
 			return nil, err
 		}
 		items = append(items, i)
@@ -78,41 +50,17 @@ func (q *Queries) Middles(ctx context.Context, arg MiddlesParams) ([]MiddlesRow,
 	return items, nil
 }
 
-const saveRates = `-- name: SaveRates :execrows
-INSERT INTO exchange.rates (code, published_at, buying, cash_buying, selling, cash_selling, middle)
-SELECT r.code, r.published_at, NULLIF(r.buying, '')::numeric, NULLIF(r.cash_buying, '')::numeric,
-    NULLIF(r.selling, '')::numeric, NULLIF(r.cash_selling, '')::numeric, r.middle::numeric
-FROM (
-    SELECT unnest($1::text[]) AS code, unnest($2::timestamptz[]) AS published_at,
-        unnest($3::text[]) AS buying, unnest($4::text[]) AS cash_buying,
-        unnest($5::text[]) AS selling, unnest($6::text[]) AS cash_selling,
-        unnest($7::text[]) AS middle
-) AS r
-ON CONFLICT (code, published_at) DO NOTHING
+const saveDailyRates = `-- name: SaveDailyRates :exec
+INSERT INTO exchange.daily_rates (day, rates) VALUES ($1, $2)
+ON CONFLICT (day) DO NOTHING
 `
 
-type SaveRatesParams struct {
-	Codes       []string
-	PublishedAt []time.Time
-	Buying      []string
-	CashBuying  []string
-	Selling     []string
-	CashSelling []string
-	Middle      []string
+type SaveDailyRatesParams struct {
+	Day   time.Time
+	Rates []byte
 }
 
-func (q *Queries) SaveRates(ctx context.Context, arg SaveRatesParams) (int64, error) {
-	result, err := q.db.Exec(ctx, saveRates,
-		arg.Codes,
-		arg.PublishedAt,
-		arg.Buying,
-		arg.CashBuying,
-		arg.Selling,
-		arg.CashSelling,
-		arg.Middle,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
+func (q *Queries) SaveDailyRates(ctx context.Context, arg SaveDailyRatesParams) error {
+	_, err := q.db.Exec(ctx, saveDailyRates, arg.Day, arg.Rates)
+	return err
 }

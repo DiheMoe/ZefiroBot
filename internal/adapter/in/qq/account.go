@@ -62,7 +62,7 @@ func (e *accountCommands) reset(c *zerino.Ctx, workspace plugin.Workspace, actor
 	return c.Reply(text + "\n你在所有设备上的网页登录已全部退出。")
 }
 
-const confirmPrivateOnlyText = "请在私聊中发送此命令，确认码仅在私聊中提供"
+const confirmPrivateOnlyText = "请在私聊中发送此命令"
 
 func (e *accountCommands) confirm(c *zerino.Ctx, workspace plugin.Workspace, actor plugin.Actor) error {
 	args := strings.Fields(c.Route().Args)

@@ -476,7 +476,7 @@ func (s *service) remove(ctx context.Context, workspace plugin.Workspace, v view
 	case !changed:
 		return fmt.Sprintf("提醒 %d 刚刚已发送或已删除", id), alreadyEnded, nil
 	}
-	return fmt.Sprintf("提醒 %d 已删除，之后不再提醒", id), removed, nil
+	return fmt.Sprintf("提醒 %d 已删除", id), removed, nil
 }
 
 func (s *service) deleteCommand(ctx context.Context, call plugin.Call) (plugin.Reply, error) {

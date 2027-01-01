@@ -172,7 +172,7 @@ func (t trend) view(notes []string) chartView {
 	m := t.marks()
 	short := func(p point) string { return p.day.Format("01-02") }
 	v := chartView{
-		Name:   t.pair() + "，" + dateNote,
+		Name:   t.pair(),
 		Latest: rateText(m.latest.value),
 		Unit:   t.to.name,
 		Stats: []string{

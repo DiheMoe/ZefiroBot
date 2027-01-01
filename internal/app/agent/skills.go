@@ -15,7 +15,7 @@ import (
 )
 
 const (
-	unknownSkillText     = "没有这个技能，它可能已经被删除了。现在能用的技能看技能目录。"
+	unknownSkillText     = "没有这个技能。现在能用的技能看技能目录。"
 	disabledSkillText    = "这个技能已经停用了，不要再用它。"
 	unknownSkillFileText = "这个技能里没有这个文件，path 要写 SKILL.md 末尾的清单里的路径。"
 	skillOffsetText      = "offset 要写 1 到 %d 之间的行号，这个文件有 %d 行。"

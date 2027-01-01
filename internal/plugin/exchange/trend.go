@@ -182,8 +182,8 @@ func (t trend) unit() string {
 
 func (t trend) summary() string {
 	m := t.marks()
-	return fmt.Sprintf("%s，%s，%s，单位是 %s：最新 %s（%s），最高 %s（%s），最低 %s（%s），区间涨跌 %s",
-		t.pair(), dateNote, m.span(), t.unit(),
+	return fmt.Sprintf("%s，%s，单位是 %s：最新 %s（%s），最高 %s（%s），最低 %s（%s），区间涨跌 %s",
+		t.pair(), m.span(), t.unit(),
 		rateText(m.latest.value), m.latest.day.Format(time.DateOnly),
 		rateText(m.high.value), m.high.day.Format(time.DateOnly),
 		rateText(m.low.value), m.low.day.Format(time.DateOnly), m.change())

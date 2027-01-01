@@ -31,7 +31,7 @@ var moreChatText = fmt.Sprintf("只列出了最后 %d 条，要看更早的，�
 func (l *loop) chatSearchTool() plugin.Tool {
 	return plugin.Tool{
 		Name:        rules.ChatSearchTool,
-		Description: "搜索当前聊天以前的记录，找以前聊过的事或者摘要里没有的细节。条件至少写一个，不写 query 时按时间列出。群里只存了向你提问前半小时内的群聊，不是全部。",
+		Description: "搜索当前聊天以前的记录，找以前聊过的事或者摘要里没有的细节。条件至少写一个，不写 query 时按时间列出。群里只存了向你提问前半小时内的群聊。",
 		Params: []plugin.Param{
 			{Name: "query", Description: "要搜的词，用空格隔开，例如“上海 出差”，不能只写单个汉字。", Type: plugin.ParamString},
 			{Name: "person", Description: "只找谁说的，写 ID 或者它的前 8 位，不知道时写完整的昵称。", Type: plugin.ParamString},

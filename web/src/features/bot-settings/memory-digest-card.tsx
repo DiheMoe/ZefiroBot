@@ -24,7 +24,7 @@ export function MemoryDigestCard() {
       </Card>
       {confirmingOff && (
         <ConfirmDialog title="停用记忆自动整理" confirmLabel="停用" danger onConfirm={() => void switchTo(false)} onClose={() => setConfirmingOff(false)}>
-          <p>未完成的整理会被丢弃且无法恢复，已有的记忆不受影响。</p>
+          <p>未完成的整理会被丢弃且无法恢复。</p>
         </ConfirmDialog>
       )}
     </>

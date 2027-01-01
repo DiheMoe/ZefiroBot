@@ -96,7 +96,7 @@ func newTestService(source *fakeSource, store *memorySnapshots) *service {
 func TestConversionRepliesFollowTheDefaultListTheGivenTargetsAndTheRoundingRule(t *testing.T) {
 	source := &fakeSource{latest: "2026-12-31", days: map[string]map[string]json.Number{"2026-12-31": rates("6.66410923", "162.42226684")}, downloads: map[string]int{}}
 	s := newTestService(source, &memorySnapshots{saved: map[string]Snapshot{}})
-	date := "数据日期：2026-12-31，" + dateNote
+	date := "数据日期：2026-12-31"
 	tests := []struct {
 		args string
 		want []string

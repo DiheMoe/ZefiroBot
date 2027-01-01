@@ -44,32 +44,24 @@ func memoryID(rest string) (int64, bool) {
 	return id, err == nil && id > 0
 }
 
-// 清空和关闭删掉的记忆不能恢复，所以要和命令名隔开写，这样聊天里恰好说的一句“记忆关闭”不算命令。
+// “清空 确认”和“关闭 确认”删掉的记忆不能恢复，所以要和命令名隔开写。
 func isMemoryArgs(args string) bool {
 	action, rest := memoryAction(args, personMemoryActions)
-	switch action {
-	case "删除":
-		_, ok := memoryID(rest)
-		return ok
-	case "清空", "关闭":
-		return false
-	}
-	return action != "" && rest == ""
+	return action != "" && action != "删除" && rest == "" || isSharedMemoryArgs(args)
 }
 
-// 群记忆和全局记忆添加的内容分不清是不是在聊天，所以命令名后面直接接着参数时只认删除。
-func isDeleteMemoryArgs(args string) bool {
+func isSharedMemoryArgs(args string) bool {
+	if _, ok := memoryText(args); ok {
+		return true
+	}
 	action, rest := memoryAction(args, []string{"删除"})
 	_, ok := memoryID(rest)
 	return action == "删除" && ok
 }
 
-// “添加”后面要有空白，否则“群记忆 添加了什么”这样的话会添上一条记忆。
 func memoryText(args string) (string, bool) {
-	if fields := strings.Fields(args); len(fields) < 2 || fields[0] != "添加" {
-		return "", false
-	}
-	return strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(args), "添加")), true
+	action, text := memoryAction(args, []string{"添加"})
+	return text, action != "" && text != ""
 }
 
 func (a *agentCommands) memory(c *zerino.Ctx, workspace plugin.Workspace, actor plugin.Actor) error {

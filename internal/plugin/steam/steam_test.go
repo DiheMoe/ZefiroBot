@@ -163,7 +163,9 @@ func TestGluedSubscriptionCommandsLeaveChatAlone(t *testing.T) {
 	}{
 		{"添加steam订阅", "https://steamcommunity.com/profiles/76561198000000001/", true},
 		{"添加steam订阅", "https://steamcommunity.com/profiles/76561198000000001/ 猫猫", true},
+		{"添加steam订阅", "https://steamcommunity.com/id/some_one猫猫", true},
 		{"添加steam订阅", "了吗", false},
+		{"添加steam订阅", "ID在哪看", false},
 		{"删除steam订阅", "猫猫", true},
 		{"删除steam订阅", "大猫", true},
 		{"删除steam订阅", "https://steamcommunity.com/profiles/76561198000000001", true},

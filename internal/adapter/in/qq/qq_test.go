@@ -396,6 +396,8 @@ func TestTextThatOnlyStartsWithACommandNameIsNotACommand(t *testing.T) {
 		{"压缩模型清除了吗", false},
 		{"封禁一下 abc 吧", false},
 		{"用量按天 怎么算的", false},
+		{"预算个人的够吗", false},
+		{"记忆清空确认", false},
 		{"模型是哪个", true},
 	}
 	for _, tt := range tests {

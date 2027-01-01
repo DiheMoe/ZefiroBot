@@ -118,6 +118,26 @@ func TestConversionRepliesFollowTheDefaultListTheGivenTargetsAndTheRoundingRule(
 	}
 }
 
+func TestGluedCurrenciesAreSplitOnlyWhenEveryPartIsKnown(t *testing.T) {
+	tests := map[string][]string{
+		"100美元日元":    {"100", "美元", "日元"},
+		"美元100 兑 日元": {"美元", "100", "日元"},
+		"12.5美元兑换日元": {"12.5", "美元", "日元"},
+		"美元日元90天":    {"美元", "日元", "90天"},
+		"usdthb":     {"USD", "THB"},
+		"1001inch":   {"100", "1INCH"},
+		"波斯尼亚-黑塞哥维那可兑换马克": {"波斯尼亚-黑塞哥维那可兑换马克"},
+		"美元怎么样":  {"美元怎么样"},
+		"100火星币": {"100火星币"},
+		"，":      nil,
+	}
+	for text, want := range tests {
+		if got := fields(text); !slices.Equal(got, want) {
+			t.Errorf("fields(%q) = %q, want %q", text, got, want)
+		}
+	}
+}
+
 func TestTrendFillsMissingDaysOnceReusesThemAndRetriesOnlyWhatFailed(t *testing.T) {
 	days := map[string]map[string]json.Number{}
 	for i, cny := range []string{"6.60", "6.61", "6.62", "6.63", "6.64", "6.65", "6.66"} {

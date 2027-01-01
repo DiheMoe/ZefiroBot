@@ -446,6 +446,14 @@ var currencyByKey = func() map[string]currency {
 	return byKey
 }()
 
+var longestKey = func() int {
+	longest := 0
+	for key := range currencyByKey {
+		longest = max(longest, len(key))
+	}
+	return longest
+}()
+
 var aliasesByCode = func() map[string][]string {
 	byCode := map[string][]string{}
 	for alias, code := range aliases {

@@ -173,14 +173,25 @@ func parseRef(s string) (Ref, bool) {
 	return Ref{Vanity: s}, linked != "profiles" && vanityName.MatchString(s)
 }
 
+// 自定义网址里的名字后面要有空格，否则“添加steam订阅ID在哪看”也会去订阅。
+var gluedRemark = regexp.MustCompile(`^([0-9]{17}|[^\s\p{Han}]*/[^\s\p{Han}]*)(\p{Han}.*)$`)
+
+func splitRemark(args string) (account, remark string) {
+	if m := gluedRemark.FindStringSubmatch(args); m != nil {
+		return m[1], m[2]
+	}
+	account, remark, _ = strings.Cut(args, " ")
+	return account, remark
+}
+
 func isAccount(_ context.Context, call plugin.Call) (bool, error) {
-	account, _, _ := strings.Cut(call.Args, " ")
+	account, _ := splitRemark(call.Args)
 	_, ok := parseRef(account)
 	return ok, nil
 }
 
 func (s *service) add(ctx context.Context, call plugin.Call) (plugin.Reply, error) {
-	account, remark, _ := strings.Cut(call.Args, " ")
+	account, remark := splitRemark(call.Args)
 	remark = strings.TrimSpace(hiddenchar.StripControls(remark))
 	ref, ok := parseRef(account)
 	switch {

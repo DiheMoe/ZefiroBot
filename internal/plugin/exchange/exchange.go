@@ -109,7 +109,44 @@ const (
 var separators = regexp.MustCompile(`[\s,，、]+`)
 
 func fields(s string) []string {
-	return slices.DeleteFunc(separators.Split(strings.TrimSpace(s), -1), func(f string) bool { return f == "" })
+	var words []string
+	for _, f := range separators.Split(s, -1) {
+		words = append(words, splitWords(f)...)
+	}
+	return slices.DeleteFunc(words, func(w string) bool { return w == "" || w == "兑" || w == "换" })
+}
+
+var (
+	amountPattern = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?$`)
+	otherWord     = regexp.MustCompile(`^(?:[0-9]+(?:\.[0-9]+|天)?|兑|换)$`)
+)
+
+// 拆开“100美元兑日元”这样连着写的词，拆不全时原样返回。
+// 不能每次只取最长的词，否则 usdthb 会先认成 USDT。
+func splitWords(s string) []string {
+	text := normalize(s)
+	// ends[i] 是从 i 开始的词的结尾，0 表示从 i 开始拆不全。
+	ends := make([]int, len(text)+1)
+	ends[len(text)] = len(text)
+	for start := len(text) - 1; start >= 0; start-- {
+		for end := min(len(text), start+longestKey); end > start && ends[start] == 0; end-- {
+			if ends[end] == 0 {
+				continue
+			}
+			word := text[start:end]
+			if _, ok := currencyByKey[word]; ok || otherWord.MatchString(word) {
+				ends[start] = end
+			}
+		}
+	}
+	if ends[0] == 0 {
+		return []string{s}
+	}
+	var words []string
+	for i := 0; i < len(text); i = ends[i] {
+		words = append(words, text[i:ends[i]])
+	}
+	return words
 }
 
 // 不加空格时只有认得出的子命令或者货币才算汇率命令，否则“汇率怎么样”这样的话也会被当成命令。
@@ -128,20 +165,10 @@ func isQuery(_ context.Context, call plugin.Call) (bool, error) {
 		_, ok := lookup(f[0])
 		return ok, nil
 	}
-	f := fields(call.Args)
-	if len(f) == 0 {
-		return false, nil
-	}
-	src, rest, ok := parseSource(f)
+	src, rest, ok := parseSource(fields(call.Args))
 	_, unknown := targetsOf(src.currency, rest)
 	return ok && len(unknown) == 0, nil
 }
-
-// 货币的代码可能以数字开头，例如 1INCH，所以先把整段当作货币查。
-var (
-	leadingAmount  = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?`)
-	trailingAmount = regexp.MustCompile(`^([^0-9]+)([0-9]+(?:\.[0-9]+)?)$`)
-)
 
 type source struct {
 	amount       Decimal
@@ -151,36 +178,29 @@ type source struct {
 }
 
 func parseSource(f []string) (src source, rest []string, ok bool) {
-	src.amount, src.amountOK = defaultAmount, true
-	if m := trailingAmount.FindStringSubmatch(f[0]); m != nil {
-		f = append(m[1:3:3], f[1:]...)
+	if len(f) == 0 {
+		return source{}, nil, false
 	}
+	src.amount, src.amountOK = defaultAmount, true
 	if c, found := lookup(f[0]); found {
 		src.currency, rest = c, f[1:]
-		if len(rest) > 0 && leadingAmount.FindString(rest[0]) == rest[0] {
+		if len(rest) > 0 && amountPattern.MatchString(rest[0]) {
 			src.amount, src.amountOK = parseAmount(rest[0])
 			rest = rest[1:]
 		}
 		return src, rest, true
 	}
-	if number := leadingAmount.FindString(f[0]); number == f[0] {
-		if len(f) < 2 {
-			return source{}, nil, false
-		}
-		src.amount, src.amountOK = parseAmount(number)
-		src.currency, ok = lookup(f[1])
-		src.currencyText = f[1]
-		return src, f[2:], ok
+	if !amountPattern.MatchString(f[0]) {
+		src.currencyText = f[0]
+		return src, f[1:], false
 	}
-	src.currencyText = f[0]
-	for number := leadingAmount.FindString(f[0]); number != ""; number = number[:len(number)-1] {
-		if c, found := lookup(f[0][len(number):]); found {
-			src.amount, src.amountOK = parseAmount(number)
-			src.currency = c
-			return src, f[1:], true
-		}
+	if len(f) < 2 {
+		return source{}, nil, false
 	}
-	return src, f[1:], false
+	src.amount, src.amountOK = parseAmount(f[0])
+	src.currency, ok = lookup(f[1])
+	src.currencyText = f[1]
+	return src, f[2:], ok
 }
 
 func parseAmount(s string) (Decimal, bool) {

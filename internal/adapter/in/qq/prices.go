@@ -113,6 +113,8 @@ func (a *agentCommands) prices(c *zerino.Ctx, _ plugin.Workspace, su *llm.SuperU
 	return c.Reply(priceCommandHelp)
 }
 
+const noLimit = "不限"
+
 type budgetScope struct {
 	name   string
 	per    string
@@ -124,32 +126,32 @@ var (
 	globalBudget   = budgetScope{name: "全局", per: "所有用户每天合计", global: true}
 )
 
-func budgetScopeNamed(name string) (budgetScope, bool) {
+func parseBudget(args string) (scope budgetScope, amount string, ok bool) {
 	for _, s := range []budgetScope{personalBudget, globalBudget} {
-		if s.name == name {
-			return s, true
+		if rest, ok := strings.CutPrefix(strings.TrimSpace(args), s.name); ok {
+			return s, strings.TrimSpace(rest), true
 		}
 	}
-	return budgetScope{}, false
+	return budgetScope{}, "", false
 }
 
 func (s budgetScope) limitText(b *agentrules.MicroUSD) string {
 	if b == nil {
-		return "不限"
+		return noLimit
 	}
 	return s.per + " " + b.Exact()
 }
 
-func startsWithBudgetScope(args string) bool {
-	_, ok := budgetScopeNamed(firstField(args))
-	return ok
+func isBudgetArgs(args string) bool {
+	_, amount, ok := parseBudget(args)
+	return ok && (amount == noLimit || strings.Trim(amount, "0123456789.") == "")
 }
 
 func (a *agentCommands) budgets(c *zerino.Ctx, _ plugin.Workspace, su *llm.SuperUser) error {
-	args := strings.Fields(c.Route().Args)
-	scope, scoped := budgetScopeNamed(firstField(c.Route().Args))
+	args := strings.TrimSpace(c.Route().Args)
+	scope, amount, scoped := parseBudget(args)
 	switch {
-	case len(args) == 0:
+	case args == "":
 		report, sel, err := su.Budgets(c)
 		if err != nil {
 			return err
@@ -161,10 +163,10 @@ func (a *agentCommands) budgets(c *zerino.Ctx, _ plugin.Workspace, su *llm.Super
 			text += "\n当前模型未设置价格，" + unpricedNote
 		}
 		return c.Reply(text)
-	case len(args) == 2 && scoped:
+	case scoped && amount != "":
 		var limit *agentrules.MicroUSD
-		if args[1] != "不限" {
-			v, ok := agentrules.ParseUSD(args[1])
+		if amount != noLimit {
+			v, ok := agentrules.ParseUSD(amount)
 			if !ok {
 				return agentrules.ErrBudgetUSD
 			}

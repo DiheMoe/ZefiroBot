@@ -54,10 +54,10 @@ func (r *registrar) registerAgent(svc *agent.Service, llmSvc *llm.Service, memor
 	superUserCommand(r, []string{command.Persona}, recognizedBy(func(args string) bool { return args == "清空" }), a.svc.SuperUser, a.persona)
 	superUserCommand(r, []string{command.Context}, recognizedBy(isContextLimits), a.svc.SuperUser, a.contextLimits)
 	r.handle([]string{command.Memory}, recognizedBy(isMemoryArgs), a.memory)
-	r.handle([]string{command.WorkspaceMemory}, recognizedBy(isDeleteMemoryArgs), a.groupMemory)
-	superUserCommand(r, []string{command.GlobalMemory}, recognizedBy(isDeleteMemoryArgs), a.memories.SuperUser, a.globalMemory)
+	r.handle([]string{command.WorkspaceMemory}, recognizedBy(isSharedMemoryArgs), a.groupMemory)
+	superUserCommand(r, []string{command.GlobalMemory}, recognizedBy(isSharedMemoryArgs), a.memories.SuperUser, a.globalMemory)
 	superUserCommand(r, []string{command.Usage}, recognizedBy(isUsageArgs), a.llm.SuperUser, a.usage)
-	superUserCommand(r, []string{command.Budget}, recognizedBy(startsWithBudgetScope), a.llm.SuperUser, a.budgets)
+	superUserCommand(r, []string{command.Budget}, recognizedBy(isBudgetArgs), a.llm.SuperUser, a.budgets)
 }
 
 // seeSender 不返回错误，否则 OnError 会对这条消息回复“处理失败”。

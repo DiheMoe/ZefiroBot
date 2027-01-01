@@ -101,7 +101,7 @@ func TestUsageCoversWholeBeijingDaysAndNamesTheRangeInTheReply(t *testing.T) {
 		{"用量上月", [2]time.Time{lastMonth.From, lastMonth.Until}, nil, lastMonth.Label + "：暂无用量"},
 		{"用量 2025-12", [2]time.Time{bj(2025, 12, 1), bj(2026, 1, 1)}, nil, "2025-12：暂无用量"},
 		{"用量 2025-12-25 2026-01-01", [2]time.Time{bj(2025, 12, 25), bj(2026, 1, 2)}, nil, "2025-12-25 至 2026-01-01：暂无用量"},
-		{"用量 按天 2025-12", [2]time.Time{bj(2025, 12, 1), bj(2026, 1, 1)}, []int{31}, "2025-12暂无用量"},
+		{"用量按天2025-12", [2]time.Time{bj(2025, 12, 1), bj(2026, 1, 1)}, []int{31}, "2025-12暂无用量"},
 		{"用量 按月 2025-12-25 2026-01-01", [2]time.Time{bj(2025, 12, 25), bj(2026, 1, 2)}, []int{2}, "2025-12-25 至 2026-01-01暂无用量"},
 		{"用量 按天", [2]time.Time{tomorrow.AddDate(0, 0, -30), tomorrow}, []int{30}, "最近 30 天暂无用量"},
 		{"用量 按月", [2]time.Time{nextMonth.AddDate(0, -12, 0), nextMonth}, []int{12}, "最近 12 个月暂无用量"},

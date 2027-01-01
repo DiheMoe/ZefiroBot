@@ -41,11 +41,15 @@ type usageRequest struct {
 }
 
 func parseUsage(args string) (usageRequest, error) {
-	fields := strings.Fields(args)
+	args = strings.TrimSpace(args)
 	var req usageRequest
-	if len(fields) > 0 && usageDefaults[fields[0]] != nil {
-		req.view, fields = fields[0], fields[1:]
+	for view := range usageDefaults {
+		if rest, ok := strings.CutPrefix(args, view); ok {
+			req.view, args = view, rest
+			break
+		}
 	}
+	fields := strings.Fields(args)
 	if len(fields) == 0 {
 		if req.view != "" {
 			req.period = usageDefaults[req.view]

@@ -86,15 +86,23 @@ export function formatYearMonth(iso: string): string {
   return yearMonth(beijingDate(iso))
 }
 
-export function recentDays(at: string, count: number): string[] {
-  const end = Date.parse(at)
-  return Array.from({ length: count }, (_, i) => formatMonthDay(new Date(end - (count - 1 - i) * dayMs).toISOString()))
+export function formatDate(iso: string): string {
+  const date = beijingDate(iso)
+  return `${yearMonth(date)}-${twoDigits(date.getUTCDate())}`
 }
 
-export function recentMonths(at: string, count: number): string[] {
-  const end = beijingDate(at)
-  return Array.from({ length: count }, (_, i) => {
-    const month = new Date(Date.UTC(end.getUTCFullYear(), end.getUTCMonth() - (count - 1 - i), 1))
-    return yearMonth(month)
-  })
+export function daysBetween(from: string, until: string): string[] {
+  const labels: string[] = []
+  for (let t = Date.parse(from); t < Date.parse(until); t += dayMs)
+    labels.push(formatMonthDay(new Date(t).toISOString()))
+  return labels
+}
+
+export function monthsBetween(from: string, until: string): string[] {
+  const start = beijingDate(from)
+  const end = beijingDate(until).getTime()
+  const labels: string[] = []
+  for (let month = start.getUTCMonth(); Date.UTC(start.getUTCFullYear(), month, 1) < end; month++)
+    labels.push(yearMonth(new Date(Date.UTC(start.getUTCFullYear(), month, 1))))
+  return labels
 }

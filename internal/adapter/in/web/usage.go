@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"errors"
 	"net/http"
 
 	"github.com/DiheMoe/ZefiroBot/internal/app/llm"
@@ -14,6 +15,7 @@ import (
 func (h *handler) routeUsage(route, refreshing func(string, endpoint)) {
 	route("GET me/usage", h.signedIn(h.inOwnPrivateChat(h.myUsage)))
 	route("GET usage", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usage)))
+	route("GET usage/summary", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageSummary)))
 	route("GET usage/days", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageTrend((*llm.SuperUser).UsageByDay, agentrules.LastDays(llm.UsageDays)))))
 	route("GET usage/months", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageTrend((*llm.SuperUser).UsageByMonth, agentrules.LastMonths(llm.UsageMonths)))))
 	route("GET usage/workspaces", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageRanking((*llm.SuperUser).UsageByWorkspace))))
@@ -74,13 +76,44 @@ func (h *handler) usage(w http.ResponseWriter, r *http.Request, su *llm.SuperUse
 	return reply(w, http.StatusOK, api.UsageOverview{Today: summaryOf(report.Today), Month: summaryOf(report.Month), At: report.At})
 }
 
-func (h *handler) usageTrend(view func(*llm.SuperUser, context.Context, agentrules.Period) (llm.UsageTrend, error), p agentrules.Period) superUserHandler[*llm.SuperUser] {
+func usagePeriod(r *http.Request, fallback agentrules.Period) (agentrules.Period, error) {
+	q := r.URL.Query()
+	if fallback != nil && !q.Has("from") && !q.Has("to") {
+		return fallback, nil
+	}
+	p, err := agentrules.ParseUsagePeriod([]string{q.Get("from"), q.Get("to")})
+	if errors.Is(err, agentrules.ErrReversedPeriod) {
+		return nil, refusal.New(refusal.Invalid, err.Error())
+	}
+	if err != nil {
+		return nil, refusal.New(refusal.Invalid, "from 和 to 要写成 2026-12-31 这样的日期")
+	}
+	return p, nil
+}
+
+func (h *handler) usageSummary(w http.ResponseWriter, r *http.Request, su *llm.SuperUser) error {
+	p, err := usagePeriod(r, nil)
+	if err != nil {
+		return err
+	}
+	u, err := su.UsageIn(r.Context(), p)
+	if err != nil {
+		return err
+	}
+	return reply(w, http.StatusOK, api.PeriodUsage{Summary: summaryOf(u.Sum), At: u.At})
+}
+
+func (h *handler) usageTrend(view func(*llm.SuperUser, context.Context, agentrules.Period) (llm.UsageTrend, error), fallback agentrules.Period) superUserHandler[*llm.SuperUser] {
 	return func(w http.ResponseWriter, r *http.Request, su *llm.SuperUser) error {
+		p, err := usagePeriod(r, fallback)
+		if err != nil {
+			return err
+		}
 		trend, err := view(su, r.Context(), p)
 		if err != nil {
 			return err
 		}
-		out := api.UsageTrend{Periods: make([]api.PeriodSpend, len(trend.Periods)), Total: spendOf(trend.Total), At: trend.At}
+		out := api.UsageTrend{Periods: make([]api.PeriodSpend, len(trend.Periods)), Total: spendOf(trend.Total), From: trend.Span.From, Until: trend.Span.Until, At: trend.At}
 		for i, p := range trend.Periods {
 			out.Periods[i] = api.PeriodSpend{Start: p.Start, Spend: spendOf(p.Spend)}
 		}
@@ -98,6 +131,10 @@ func (h *handler) usageRanking(view func(*llm.SuperUser, context.Context, agentr
 			period = agentrules.ThisMonth
 		default:
 			return refusal.New(refusal.Invalid, "period 只能是 today 或 month")
+		}
+		period, err := usagePeriod(r, period)
+		if err != nil {
+			return err
 		}
 		ranking, err := view(su, r.Context(), period)
 		if err != nil {

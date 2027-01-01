@@ -47,6 +47,11 @@ type UsageOverview struct {
 	At    time.Time    `json:"at"`
 }
 
+type PeriodUsage struct {
+	Summary UsageSummary `json:"summary"`
+	At      time.Time    `json:"at"`
+}
+
 type PeriodSpend struct {
 	Start time.Time `json:"start"`
 	Spend Spend     `json:"spend"`
@@ -57,10 +62,12 @@ const (
 	UsageMonths = 12
 )
 
-// 没有调用的时间段不在 Periods 里。
+// 没有调用的时间段不在 Periods 里，统计范围不含 Until。
 type UsageTrend struct {
 	Periods []PeriodSpend `json:"periods"`
 	Total   Spend         `json:"total"`
+	From    time.Time     `json:"from"`
+	Until   time.Time     `json:"until"`
 	At      time.Time     `json:"at"`
 }
 

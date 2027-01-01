@@ -42,6 +42,7 @@ func TestAnOrdinaryUserIsRefusedByEverySuperUserEndpointBeforeAnyStoreIsRead(t *
 	})
 	tests := []struct{ method, path, body string }{
 		{http.MethodGet, "usage", ""},
+		{http.MethodGet, "usage/summary?from=2026-12-01&to=2026-12-31", ""},
 		{http.MethodGet, "usage/days", ""},
 		{http.MethodGet, "usage/months", ""},
 		{http.MethodGet, "usage/workspaces?period=today", ""},

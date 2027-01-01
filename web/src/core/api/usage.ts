@@ -1,4 +1,4 @@
-import type { BudgetLimit, Budgets, MyUsage, Prices, PriceSaved, Rates, UsageOverview, UsageRanking, UsageTrend } from './types.gen'
+import type { BudgetLimit, Budgets, MyUsage, PeriodUsage, Prices, PriceSaved, Rates, UsageOverview, UsageRanking, UsageTrend } from './types.gen'
 import { request } from './client'
 import { PriceRequestTimeoutSeconds } from './types.gen'
 
@@ -10,12 +10,26 @@ export function getUsage(): Promise<UsageOverview> {
   return request('GET', 'usage')
 }
 
-export function getUsageTrend(span: 'days' | 'months'): Promise<UsageTrend> {
-  return request('GET', `usage/${span}`)
+// 北京时间，含首尾两天。
+export interface UsageDates {
+  from: string
+  to: string
 }
 
-export function getUsageRanking(by: 'workspaces' | 'requesters', period: string): Promise<UsageRanking> {
-  return request('GET', `usage/${by}?period=${encodeURIComponent(period)}`)
+function datesQuery({ from, to }: UsageDates): string {
+  return `from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+}
+
+export function getUsageSummary(dates: UsageDates): Promise<PeriodUsage> {
+  return request('GET', `usage/summary?${datesQuery(dates)}`)
+}
+
+export function getUsageTrend(span: 'days' | 'months', dates?: UsageDates): Promise<UsageTrend> {
+  return request('GET', dates ? `usage/${span}?${datesQuery(dates)}` : `usage/${span}`)
+}
+
+export function getUsageRanking(by: 'workspaces' | 'requesters', period: string | UsageDates): Promise<UsageRanking> {
+  return request('GET', `usage/${by}?${typeof period === 'string' ? `period=${encodeURIComponent(period)}` : datesQuery(period)}`)
 }
 
 export function getBudgets(): Promise<Budgets> {

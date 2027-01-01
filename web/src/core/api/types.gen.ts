@@ -707,6 +707,10 @@ export interface UsageOverview {
   month: UsageSummary;
   at: string;
 }
+export interface PeriodUsage {
+  summary: UsageSummary;
+  at: string;
+}
 export interface PeriodSpend {
   start: string;
   spend: Spend;
@@ -714,11 +718,13 @@ export interface PeriodSpend {
 export const UsageDays = 30;
 export const UsageMonths = 12;
 /**
- * 没有调用的时间段不在 Periods 里。
+ * 没有调用的时间段不在 Periods 里，统计范围不含 Until。
  */
 export interface UsageTrend {
   periods: PeriodSpend[];
   total: Spend;
+  from: string;
+  until: string;
   at: string;
 }
 export const PeriodToday = "today";

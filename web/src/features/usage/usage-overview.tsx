@@ -1,23 +1,41 @@
-import type { ModelUsage, UsageSummary } from '@/core/api'
+import type { ReactNode } from 'react'
+import type { ModelUsage, Resource, UsageDates, UsageSummary } from '@/core/api'
 import { useRef, useState } from 'react'
-import { getProviders, getUsage, useResource } from '@/core/api'
+import { getProviders, getUsage, getUsageSummary, useResource } from '@/core/api'
 import { emptyRates, PriceDialog } from '@/features/models'
 import { formatCount } from '@/shared/count'
+import { spaced } from '@/shared/time'
 import { tokensText } from '@/shared/tokens'
 import { Button, Card, Cell, DataTable, EmptyState, ErrorAlert, ListSkeleton, SegmentedControl, Stat, StatGroup } from '@/shared/ui'
-import { allUnpriced, cacheHitText, hiddenOnPhone, promptTokens, spendText, sumTokens, updatedText } from './format'
+import { allUnpriced, cacheHitText, datesText, hiddenOnPhone, promptTokens, spendText, sumTokens, updatedText } from './format'
 import { PhoneDetails } from './phone-details'
 
 type Period = 'today' | 'month'
 
 const periodLabels: Record<Period, string> = { today: '今日', month: '本月' }
 
-export function UsageOverviewPanel() {
+export function UsageOverviewPanel({ dates }: { dates?: UsageDates }) {
+  return dates ? <DatesOverview key={datesText(dates)} dates={dates} /> : <DefaultOverview />
+}
+
+function DefaultOverview() {
   const usage = useResource('usage', getUsage)
   const [period, setPeriod] = useState<Period>('today')
+  return (
+    <Overview usage={usage} summary={usage.data?.[period]} label={periodLabels[period]}>
+      <SegmentedControl label="统计范围" options={[{ value: 'today', label: periodLabels.today }, { value: 'month', label: periodLabels.month }]} value={period} onChange={setPeriod} />
+    </Overview>
+  )
+}
+
+function DatesOverview({ dates }: { dates: UsageDates }) {
+  const usage = useResource(`usage/summary/${datesText(dates)}`, () => getUsageSummary(dates))
+  return <Overview usage={usage} summary={usage.data?.summary} label={datesText(dates)} />
+}
+
+function Overview({ usage, summary, label, children }: { usage: Resource<{ at: string }>, summary?: UsageSummary, label: string, children?: ReactNode }) {
   const [pricing, setPricing] = useState<string | null>(null)
   const panelRef = useRef<HTMLDivElement>(null)
-  const summary = usage.data?.[period]
 
   // 设好价格以后那一行不再是“未定价”，打开弹出框的按钮没了，焦点交给这一块，否则会落到页面开头。
   function closePricing() {
@@ -34,11 +52,11 @@ export function UsageOverviewPanel() {
   return (
     <div ref={panelRef} tabIndex={-1} aria-label="概览" className="space-y-6 focus:outline-none">
       <ErrorAlert error={usage.error} />
-      <SegmentedControl label="统计范围" options={[{ value: 'today', label: periodLabels.today }, { value: 'month', label: periodLabels.month }]} value={period} onChange={setPeriod} />
+      {children}
       <SummaryStats summary={summary} />
       <Card title="模型用量" footer={usage.data && updatedText(usage.data.at)} flush>
         {usage.loading && <ListSkeleton rows={3} bare />}
-        {summary?.models.length === 0 && <EmptyState bare title={`${periodLabels[period]}暂无用量`} />}
+        {summary?.models.length === 0 && <EmptyState bare title={spaced(label, '暂无用量')} />}
         {summary && summary.models.length > 0 && <ModelTable models={summary.models} onPrice={setPricing} />}
       </Card>
       {pricing !== null && <UnpricedDialog model={pricing} refresh={usage.refresh} onClose={closePricing} />}

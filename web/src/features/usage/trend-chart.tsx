@@ -1,23 +1,22 @@
 import type { ECharts } from 'echarts'
 import type { UsageTrend } from '@/core/api'
 import { useEffect, useRef, useState } from 'react'
-import { UsageDays, UsageMonths } from '@/core/api'
 import { useDarkTheme } from '@/shared/color-scheme'
 import { formatUSD, microPerDollar } from '@/shared/money'
-import { formatMonthDay, formatYearMonth, recentDays, recentMonths } from '@/shared/time'
+import { daysBetween, formatMonthDay, formatYearMonth, monthsBetween } from '@/shared/time'
 import { ErrorAlert } from '@/shared/ui'
 
 const spans = {
-  days: { count: UsageDays, label: formatMonthDay, axis: recentDays, type: 'line' },
-  months: { count: UsageMonths, label: formatYearMonth, axis: recentMonths, type: 'bar' },
+  days: { label: formatMonthDay, axis: daysBetween, type: 'line', name: '每日费用' },
+  months: { label: formatYearMonth, axis: monthsBetween, type: 'bar', name: '每月费用' },
 } as const
 
 export type TrendSpan = keyof typeof spans
 
 function series(trend: UsageTrend, span: TrendSpan): { labels: string[], costMicroUSD: number[] } {
-  const { count, label, axis } = spans[span]
+  const { label, axis } = spans[span]
   const spent = new Map(trend.periods.map(period => [label(period.start), period.spend.cost_micro_usd]))
-  const labels = axis(trend.at, count)
+  const labels = axis(trend.from, trend.until)
   return { labels, costMicroUSD: labels.map(key => spent.get(key) ?? 0) }
 }
 
@@ -97,5 +96,5 @@ export function TrendChart({ trend, span }: { trend: UsageTrend, span: TrendSpan
   // 发版以后旧页面要的 echarts 文件已经不在服务器上，重试也拿不到，所以让用户刷新页面。
   if (failed)
     return <ErrorAlert error="图表加载失败，请刷新页面" />
-  return <div ref={containerRef} className="h-60 w-full" role="img" aria-label={span === 'days' ? `近 ${UsageDays} 天每日费用` : `近 ${UsageMonths} 个月每月费用`} />
+  return <div ref={containerRef} className="h-60 w-full" role="img" aria-label={spans[span].name} />
 }

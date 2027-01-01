@@ -1,4 +1,4 @@
-import type { Spend, Tokens } from '@/core/api'
+import type { Spend, Tokens, UsageDates } from '@/core/api'
 import { formatUSD } from '@/shared/money'
 import { formatDateTime } from '@/shared/time'
 
@@ -42,4 +42,8 @@ export function costPercent(spend: Spend, total: Spend): number {
 
 export function updatedText(at: string): string {
   return `更新于 ${formatDateTime(at)}`
+}
+
+export function datesText({ from, to }: UsageDates): string {
+  return from === to ? from : `${from} 至 ${to}`
 }

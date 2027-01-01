@@ -1,30 +1,38 @@
 import type { TrendSpan } from './trend-chart'
+import type { UsageDates } from '@/core/api'
 import { useState } from 'react'
 import { getUsageTrend, UsageDays, UsageMonths, useResource } from '@/core/api'
 import { formatCount } from '@/shared/count'
-import { formatMonthDay, formatYearMonth } from '@/shared/time'
+import { formatMonthDay, formatYearMonth, spaced } from '@/shared/time'
 import { Card, Cell, DataTable, EmptyState, ErrorAlert, ListSkeleton, SegmentedControl, Skeleton } from '@/shared/ui'
-import { spendText, updatedText } from './format'
+import { datesText, spendText, updatedText } from './format'
 import { TrendChart } from './trend-chart'
 
-const spanTexts = {
-  days: { title: `近 ${UsageDays} 天费用`, table: '每日明细', column: '日期', empty: `近 ${UsageDays} 天暂无用量`, label: formatMonthDay },
-  months: { title: `近 ${UsageMonths} 个月费用`, table: '每月明细', column: '月份', empty: `近 ${UsageMonths} 个月暂无用量`, label: formatYearMonth },
+function spanTexts(span: TrendSpan, dates?: UsageDates) {
+  const days = span === 'days'
+  const range = dates ? datesText(dates) : days ? `近 ${UsageDays} 天` : `近 ${UsageMonths} 个月`
+  return {
+    title: spaced(range, '费用'),
+    table: days ? '每日明细' : '每月明细',
+    column: days ? '日期' : '月份',
+    empty: spaced(range, '暂无用量'),
+    label: days ? formatMonthDay : formatYearMonth,
+  }
 }
 
-export function UsageTrendPanel() {
+export function UsageTrendPanel({ dates }: { dates?: UsageDates }) {
   const [span, setSpan] = useState<TrendSpan>('days')
   return (
     <>
       <SegmentedControl label="统计粒度" options={[{ value: 'days', label: '按天' }, { value: 'months', label: '按月' }]} value={span} onChange={setSpan} />
-      <Trend key={span} span={span} />
+      <Trend key={`${span}/${dates && datesText(dates)}`} span={span} dates={dates} />
     </>
   )
 }
 
-function Trend({ span }: { span: TrendSpan }) {
-  const trend = useResource(`usage/${span}`, () => getUsageTrend(span))
-  const texts = spanTexts[span]
+function Trend({ span, dates }: { span: TrendSpan, dates?: UsageDates }) {
+  const trend = useResource(dates ? `usage/${span}/${datesText(dates)}` : `usage/${span}`, () => getUsageTrend(span, dates))
+  const texts = spanTexts(span, dates)
 
   if (!trend.loading && !trend.data)
     return <ErrorAlert error={trend.error} />

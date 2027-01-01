@@ -1,10 +1,11 @@
 import type { ReactNode } from 'react'
-import type { Spend, UsageRanking, UsageRow } from '@/core/api'
+import type { Spend, UsageDates, UsageRanking, UsageRow } from '@/core/api'
 import { useState } from 'react'
 import { getUsageRanking, KindGroup, nicknameOrDefault, PeriodMonth, PeriodToday, shortID, useResource, workspaceName } from '@/core/api'
 import { formatCount } from '@/shared/count'
+import { spaced } from '@/shared/time'
 import { Avatar, Card, Cell, DataTable, EmptyState, ErrorAlert, ListSkeleton, Meter, SegmentedControl } from '@/shared/ui'
-import { costPercent, hiddenOnPhone, spendText, updatedText } from './format'
+import { costPercent, datesText, hiddenOnPhone, spendText, updatedText } from './format'
 import { PhoneDetails } from './phone-details'
 
 type RankingBy = 'workspaces' | 'requesters'
@@ -23,22 +24,23 @@ function percentText(percent: number): string {
   return `${percent.toFixed(1)}%`
 }
 
-export function UsageRankingPanel() {
+export function UsageRankingPanel({ dates }: { dates?: UsageDates }) {
   const [by, setBy] = useState<RankingBy>('workspaces')
   const [period, setPeriod] = useState<string>(PeriodMonth)
+  const label = dates ? datesText(dates) : period === PeriodToday ? '今日' : '本月'
   return (
     <>
       <div className="flex flex-wrap gap-3">
         <SegmentedControl label="统计对象" options={[{ value: 'workspaces', label: byTexts.workspaces }, { value: 'requesters', label: byTexts.requesters }]} value={by} onChange={setBy} />
-        <SegmentedControl label="统计范围" options={[{ value: PeriodToday, label: '今日' }, { value: PeriodMonth, label: '本月' }]} value={period} onChange={setPeriod} />
+        {!dates && <SegmentedControl label="统计范围" options={[{ value: PeriodToday, label: '今日' }, { value: PeriodMonth, label: '本月' }]} value={period} onChange={setPeriod} />}
       </div>
-      <Ranking key={`${by}/${period}`} by={by} period={period} />
+      <Ranking key={`${by}/${label}`} by={by} period={dates ?? period} label={label} />
     </>
   )
 }
 
-function Ranking({ by, period }: { by: RankingBy, period: string }) {
-  const ranking = useResource(`usage/${by}/${period}`, () => getUsageRanking(by, period))
+function Ranking({ by, period, label }: { by: RankingBy, period: string | UsageDates, label: string }) {
+  const ranking = useResource(`usage/${by}/${label}`, () => getUsageRanking(by, period))
   const data = ranking.data
   const hasRows = data !== undefined && data.rows.length > 0
 
@@ -59,7 +61,7 @@ function Ranking({ by, period }: { by: RankingBy, period: string }) {
         flush
       >
         {ranking.loading && <ListSkeleton rows={4} bare />}
-        {data && !hasRows && <EmptyState bare title={`${period === PeriodToday ? '今日' : '本月'}暂无用量`} />}
+        {data && !hasRows && <EmptyState bare title={spaced(label, '暂无用量')} />}
         {hasRows && (by === 'requesters' ? <People data={data} /> : <Groups data={data} />)}
       </Card>
     </>

@@ -152,17 +152,9 @@ func spendText(s agentrules.Spend) string {
 	return s.Cost.String()
 }
 
-// 不写明会把少算的费用当成全部。
-func writeCaveat(md, text *strings.Builder, s agentrules.Spend, incomplete int64) {
-	var notes []string
+func writeUnpriced(md, text *strings.Builder, s agentrules.Spend) {
 	if s.Unpriced > 0 {
-		notes = append(notes, fmt.Sprintf("%d 次调用未定价，没算进费用", s.Unpriced))
-	}
-	if incomplete > 0 {
-		notes = append(notes, fmt.Sprintf("%d 次调用用量不全，费用可能少算", incomplete))
-	}
-	if len(notes) > 0 {
-		note := strings.Join(notes, "；")
+		note := fmt.Sprintf("%d 次调用未定价，没算进费用", s.Unpriced)
 		md.WriteString("\n\n" + note)
 		text.WriteString("\n" + note)
 	}
@@ -183,7 +175,7 @@ func writeSummary(md, text *strings.Builder, label string, sum agentrules.UsageS
 		fmt.Fprintf(text, "\n%s：%s，%d 次，输入 %d，缓存读取 %d，缓存写入 %d，输出 %d，缓存命中率 %.0f%%",
 			m.Model, spendText(m.Spend), m.Calls, u.Input, u.CacheRead, u.CacheWrite+u.CacheWrite1h, u.Output, cacheHitPercent(u))
 	}
-	writeCaveat(md, text, sum.Spend, sum.Incomplete)
+	writeUnpriced(md, text, sum.Spend)
 }
 
 func overviewView(r llm.UsageReport) usageView {
@@ -216,7 +208,7 @@ func trendView(name, column, layout string, trend llm.UsageTrend) usageView {
 	}
 	fmt.Fprintf(&md, "\n| **合计** | **%d** | **%s** |", trend.Total.Calls, spendText(trend.Total))
 	fmt.Fprintf(&text, "\n合计：%s，%d 次", spendText(trend.Total), trend.Total.Calls)
-	writeCaveat(&md, &text, trend.Total, 0)
+	writeUnpriced(&md, &text, trend.Total)
 	return usageView{doc: receipt(title, span, trend.At, md.String()), text: text.String()}
 }
 
@@ -246,7 +238,7 @@ func groupsView(ranking llm.UsageRanking) usageView {
 	}
 	fmt.Fprintf(&md, "\n| **合计** | **%d** | **%s** |", ranking.Total.Calls, spendText(ranking.Total))
 	fmt.Fprintf(&text, "\n合计：%s，%d 次", spendText(ranking.Total), ranking.Total.Calls)
-	writeCaveat(&md, &text, ranking.Total, ranking.Incomplete)
+	writeUnpriced(&md, &text, ranking.Total)
 	return usageView{doc: receipt(title, period, ranking.At, md.String()), text: text.String()}
 }
 
@@ -274,6 +266,6 @@ func peopleView(ranking llm.UsageRanking) usageView {
 	}
 	fmt.Fprintf(&md, "\n| **合计** |  | **%s** |", spendText(ranking.Total))
 	fmt.Fprintf(&text, "\n合计：%s", spendText(ranking.Total))
-	writeCaveat(&md, &text, ranking.Total, ranking.Incomplete)
+	writeUnpriced(&md, &text, ranking.Total)
 	return usageView{doc: receipt(title, period, ranking.At, md.String()), text: text.String()}
 }

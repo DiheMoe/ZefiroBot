@@ -46,7 +46,6 @@ type UsageRanking struct {
 	Others     agentrules.Spend
 	OtherCount int
 	Total      agentrules.Spend
-	Incomplete int64
 	Span       agentrules.Span
 	At         time.Time
 }
@@ -134,7 +133,7 @@ func (su *SuperUser) UsageByWorkspace(ctx context.Context, p agentrules.Period) 
 		return UsageRanking{}, err
 	}
 	sum, now := u.Sum, u.At
-	ranking := UsageRanking{Total: sum.Spend, Incomplete: sum.Incomplete, Span: u.Span, At: now}
+	ranking := UsageRanking{Total: sum.Spend, Span: u.Span, At: now}
 	var private agentrules.Spend
 	for _, st := range sum.Workspaces {
 		if st.Workspace.Kind == plugin.Private {
@@ -156,7 +155,7 @@ func (su *SuperUser) UsageByRequester(ctx context.Context, p agentrules.Period) 
 		return UsageRanking{}, err
 	}
 	sum, now := u.Sum, u.At
-	ranking := UsageRanking{Total: sum.Spend, Incomplete: sum.Incomplete, Span: u.Span, At: now}
+	ranking := UsageRanking{Total: sum.Spend, Span: u.Span, At: now}
 	for i, r := range sum.Requesters {
 		if i >= usagePeople {
 			ranking.Others = ranking.Others.Add(r.Spend)

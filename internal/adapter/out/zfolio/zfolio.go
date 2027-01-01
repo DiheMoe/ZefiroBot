@@ -27,11 +27,10 @@ const (
 	// 手机屏幕是 3 倍密度，图都按 3 倍输出，点开放大字也是锐利的。
 	// 调大 scale 或 singleMaxHeight 时，Compose 和 Helm chart 给 render 的 1 GB 内存也要跟着加，因为截图越大 Chromium 占的内存越多。
 	// 实测 zfolio 0.4.0 连续画 12 张约 5250 个 CSS 像素高的单张图，容器上限 768 MB 时都因为内存不够被杀掉，1 GB 时都成功。
-	scale            = 3
-	singleMaxHeight  = 6500
-	defaultTemplate  = "brief"
-	receiptTemplate  = "receipt"
-	receiptMaxHeight = 1950
+	scale           = 3
+	singleMaxHeight = 6500
+	defaultTemplate = "brief"
+	receiptTemplate = "receipt"
 
 	// /v1/code 没有高度上限的参数，所以太长的代码不交给它，免得截图用完 render 的内存。
 	// 卡片一行放得下约 60 个汉字，更宽的字符会让实际的行数更多，所以总字数也要限制。
@@ -144,14 +143,14 @@ func (c *Client) Document(ctx context.Context, theme render.Theme, doc render.Do
 	if theme.Template == "" {
 		theme.Template = defaultTemplate
 	}
-	return c.single(ctx, theme, doc, format, singleMaxHeight)
+	return c.single(ctx, theme, doc, format)
 }
 
 func (c *Client) Receipt(ctx context.Context, doc render.Document) ([]byte, error) {
-	return c.single(ctx, render.Theme{Template: receiptTemplate}, doc, render.PNG, receiptMaxHeight)
+	return c.single(ctx, render.Theme{Template: receiptTemplate}, doc, render.PNG)
 }
 
-func (c *Client) single(ctx context.Context, theme render.Theme, doc render.Document, format render.Format, maxHeight int) ([]byte, error) {
+func (c *Client) single(ctx context.Context, theme render.Theme, doc render.Document, format render.Format) ([]byte, error) {
 	req := renderRequest{
 		Markdown: doc.Body,
 		Template: theme.Template,
@@ -164,7 +163,7 @@ func (c *Client) single(ctx context.Context, theme render.Theme, doc render.Docu
 			QRCode:   qrCodeOf(doc.QRCode),
 		},
 		Assets: assetsOf(doc.Images),
-		Output: output{Mode: "single", Format: format, Scale: scale, MaxHeight: maxHeight},
+		Output: output{Mode: "single", Format: format, Scale: scale, MaxHeight: singleMaxHeight},
 	}
 	return c.image(ctx, "/v1/render", format, req)
 }

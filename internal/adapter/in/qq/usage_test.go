@@ -100,6 +100,7 @@ func TestAUsagePeriodNarrowsEveryViewToWholeBeijingDaysAndNamesTheRangeInTheRepl
 		{"用量 上月", [][2]time.Time{{lastMonth.From, lastMonth.Until}}, nil, lastMonth.Label + "：暂无用量"},
 		{"用量上月", [][2]time.Time{{lastMonth.From, lastMonth.Until}}, nil, lastMonth.Label + "：暂无用量"},
 		{"用量 2025-12", [][2]time.Time{{bj(2025, 12, 1), bj(2026, 1, 1)}}, nil, "2025-12：暂无用量"},
+		{"用量 2025-12-31", [][2]time.Time{{bj(2025, 12, 31), bj(2026, 1, 1)}}, nil, "2025-12-31：暂无用量"},
 		{"用量 2025-12-25 2026-01-01", [][2]time.Time{{bj(2025, 12, 25), bj(2026, 1, 2)}}, nil, "2025-12-25 至 2026-01-01：暂无用量"},
 		{"用量 按人 上月", [][2]time.Time{{lastMonth.From, lastMonth.Until}}, nil, lastMonth.Label + "暂无用量"},
 		{"用量 按天 2025-12", [][2]time.Time{{bj(2025, 12, 1), bj(2026, 1, 1)}}, []int{31}, "2025-12暂无用量"},
@@ -171,23 +172,5 @@ func TestAnInvalidUsagePeriodGetsAHintInsteadOfADefaultRange(t *testing.T) {
 				t.Fatalf("replies = %q, want %q", got, tt.want)
 			}
 		})
-	}
-}
-
-func TestAUsageTotalSaysHowManyCallsItLeavesOutOrUndercounts(t *testing.T) {
-	h, usage := usageHarness(t)
-	usage.sum = agentrules.UsageSummary{
-		Spend:      agentrules.Spend{Calls: 3, Unpriced: 1, Cost: 500},
-		Incomplete: 1,
-		Models:     []agentrules.ModelUsage{{Model: "m", Spend: agentrules.Spend{Calls: 3, Unpriced: 1, Cost: 500}}},
-		Requesters: []agentrules.RequesterSpend{{RequesterID: "u", Spend: agentrules.Spend{Calls: 3, Unpriced: 1, Cost: 500}}},
-	}
-	const note = "1 次调用未定价，没算进费用；1 次调用用量不全，费用可能少算"
-	for _, text := range []string{"用量 上月", "用量 按人 上月"} {
-		h.C2CMessage("root", text)
-	}
-	got := h.Texts()
-	if len(got) != 2 || !strings.Contains(got[0], note) || !strings.Contains(got[1], note) {
-		t.Fatalf("replies = %q, want each total followed by %q", got, note)
 	}
 }

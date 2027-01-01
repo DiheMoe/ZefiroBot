@@ -133,13 +133,6 @@ func ParseUsagePeriod(fields []string) (Period, error) {
 	return fixedSpan(Span{From: first, Until: last.AddDate(0, 0, 1), Label: label}), nil
 }
 
-// 没过完的一段写明统计到什么时候，免得当成全部。
 func fixedSpan(s Span) Period {
-	return func(now time.Time) Span {
-		span := s
-		if now.Before(span.Until) {
-			span.Label += "（截至 " + now.In(timezone.Beijing).Format("01-02 15:04") + "）"
-		}
-		return span
-	}
+	return func(time.Time) Span { return s }
 }

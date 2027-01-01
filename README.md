@@ -20,7 +20,7 @@
 | --- | --- |
 | [智能对话](internal/app/agent/help.md) | 接入大模型进行多模态对话与工具调用 |
 | [骰子](internal/plugin/dice/help.md) | 掷一个或多个多面骰，支持加减修正值 |
-| [汇率](internal/plugin/exchange/help.md) | 查询中国银行外汇牌价与折算价走势图 |
+| [汇率](internal/plugin/exchange/help.md) | 按每日参考汇率换算货币与查看走势图 |
 | [搜图](internal/plugin/imagesearch/help.md) | 查找插画出处与番剧截图的集数、时间 |
 | [Steam](internal/plugin/steam/help.md) | 订阅 Steam 账号，在群里通知谁开始玩、玩了多久 |
 | [抽奖](internal/plugin/lottery/help.md) | 发起可验证开奖公平性的群聊抽奖 |

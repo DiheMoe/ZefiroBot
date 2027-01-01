@@ -1,6 +1,9 @@
 package exchange
 
 import (
+	"encoding/json"
+	"fmt"
+	"math"
 	"math/big"
 	"regexp"
 	"strconv"
@@ -8,7 +11,7 @@ import (
 	"time"
 )
 
-// 牌价按写法保存，例如 441.5 是 Units 4415、Scale 1，这样显示出来和中行公布的写法一样，不会变成 441.4999999。
+// 金额按写法保存，例如 12.50 是 Units 1250、Scale 2，这样回复里的金额和用户写的一样。
 type Decimal struct {
 	Units int64
 	Scale int32
@@ -43,59 +46,78 @@ func (d Decimal) rat() *big.Rat {
 	return new(big.Rat).SetFrac(big.NewInt(d.Units), denom)
 }
 
-// Prices 按 priceLabels 的顺序，是 100 外币折合的人民币。
-// 中行没有公布的价是 nil，例如文莱元没有现汇买入价。
-// 中行折算价是最后一个，中行总会公布它，读进来的牌价没有它时要当作读错了。
-type Rate struct {
-	Code        string
-	PublishedAt time.Time
-	Prices      [5]*Decimal
+// Snapshot 是数据源某一天的美元基准汇率，Rates 的键是小写的代码，值是 1 美元折合的数量，按数据源的写法保存。
+// 从存储读出的快照可能只有要用的几种货币。
+type Snapshot struct {
+	Date  time.Time
+	Rates map[string]json.Number
 }
 
-type Point struct {
-	PublishedAt time.Time
-	Middle      Decimal
-}
-
-var priceLabels = [5]string{"现汇买入价", "现钞买入价", "现汇卖出价", "现钞卖出价", "中行折算价"}
-
-// 顺序和 priceLabels 一样。
-var priceKeys = [5]string{"spot_buy", "cash_buy", "spot_sell", "cash_sell", "middle"}
-
-const missing = "—"
-
-func published(r Rate) [5]string {
-	var out [5]string
-	for i, price := range r.Prices {
-		out[i] = missing
-		if price != nil {
-			out[i] = price.String()
+// NewSnapshot 校验来自数据源或存储的数据，date 的格式是 YYYY-MM-DD。
+func NewSnapshot(date string, rates map[string]json.Number) (Snapshot, error) {
+	day, err := time.Parse(time.DateOnly, date)
+	if err != nil {
+		return Snapshot{}, fmt.Errorf("日期 %q 不是 YYYY-MM-DD 格式", date)
+	}
+	for code, v := range rates {
+		if _, ok := parseRate(v); !ok {
+			return Snapshot{}, fmt.Errorf("%s 的 %s 汇率 %q 不是正数", date, code, v)
 		}
 	}
-	return out
+	return Snapshot{Date: day, Rates: rates}, nil
 }
 
-func converted(r Rate, amount Decimal) [5]string {
-	var out [5]string
-	for i, price := range r.Prices {
-		out[i] = missing
-		if price != nil {
-			yuan := new(big.Rat).Mul(price.rat(), amount.rat())
-			out[i] = yuanText(yuan.Quo(yuan, big.NewRat(100, 1)))
-		}
+// 指数限制在两位以内，否则 1e999999999 这样的数在 SetString 里要占掉大量内存。
+var ratePattern = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?(?:[eE][-+]?[0-9]{1,2})?$`)
+
+func parseRate(v json.Number) (*big.Rat, bool) {
+	if !ratePattern.MatchString(string(v)) {
+		return nil, false
 	}
-	return out
+	r, _ := new(big.Rat).SetString(string(v))
+	return r, r.Sign() > 0
 }
 
-// 不到 1 元时保留 4 位有效数字，否则小面额货币的几个价都成了 0.04，1 越南盾成了 0.00。
-func yuanText(v *big.Rat) string {
-	one, ten := big.NewRat(1, 1), big.NewRat(10, 1)
-	if v.Cmp(one) >= 0 {
+func (s Snapshot) day() string { return s.Date.Format(time.DateOnly) }
+
+// 1 from 折合多少 to，快照里没有其中一种时 ok 为 false。
+func (s Snapshot) rate(from, to currency) (r *big.Rat, ok bool) {
+	f, okFrom := s.Rates[from.key()]
+	t, okTo := s.Rates[to.key()]
+	if !okFrom || !okTo {
+		return nil, false
+	}
+	fr, _ := parseRate(f)
+	tr, _ := parseRate(t)
+	return tr.Quo(tr, fr), true
+}
+
+func (s Snapshot) convert(amount Decimal, from, to currency) (*big.Rat, bool) {
+	r, ok := s.rate(from, to)
+	if !ok {
+		return nil, false
+	}
+	return r.Mul(r, amount.rat()), true
+}
+
+var hundredth = big.NewRat(1, 100)
+
+// 两位小数，非零而绝对值不到 0.01 时保留两位有效数字，否则小面额的结果都成了 0.00。
+func amountText(v *big.Rat) string {
+	abs := new(big.Rat).Abs(v)
+	if abs.Sign() == 0 || abs.Cmp(hundredth) >= 0 {
 		return v.FloatString(2)
 	}
-	decimals := 3
-	for scaled := new(big.Rat).Set(v); scaled.Sign() > 0 && scaled.Cmp(one) < 0; scaled.Mul(scaled, ten) {
+	decimals := 2
+	ten := big.NewRat(10, 1)
+	for scaled := new(big.Rat).Mul(abs, big.NewRat(100, 1)); scaled.Cmp(ten) < 0; scaled.Mul(scaled, ten) {
 		decimals++
 	}
-	return strings.TrimSuffix(strings.TrimRight(v.FloatString(decimals), "0"), ".")
+	return v.FloatString(decimals)
+}
+
+// 汇率至少 4 位有效数字、至少两位小数，否则日元兑人民币这样的走势只剩一两位数字，看不出涨跌。
+func rateText(v *big.Rat) string {
+	f, _ := v.Float64()
+	return v.FloatString(max(2, 3-int(math.Floor(math.Log10(f)))))
 }

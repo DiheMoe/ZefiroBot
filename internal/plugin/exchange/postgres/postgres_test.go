@@ -2,11 +2,11 @@ package postgres_test
 
 import (
 	"context"
+	"encoding/json"
+	"math/big"
 	"os"
 	"testing"
 	"time"
-
-	"github.com/DiheMoe/ZefiroBot/internal/lib/timezone"
 
 	"github.com/DiheMoe/ZefiroBot/internal/lib/pgtest"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin/exchange"
@@ -17,58 +17,47 @@ func TestMain(m *testing.M) {
 	os.Exit(pgtest.Run(m, os.Getenv("ZEFIRO_NO_DOCKER")))
 }
 
-func rate(t *testing.T, code string, at time.Time, prices ...string) exchange.Rate {
+func snapshot(t *testing.T, day string, rates map[string]json.Number) exchange.Snapshot {
 	t.Helper()
-	var parsed [5]*exchange.Decimal
-	for i, s := range prices {
-		if s == "" {
-			continue
-		}
-		d, ok := exchange.ParseDecimal(s)
-		if !ok {
-			t.Fatalf("ParseDecimal(%q) failed", s)
-		}
-		parsed[i] = &d
+	s, err := exchange.NewSnapshot(day, rates)
+	if err != nil {
+		t.Fatal(err)
 	}
-	return exchange.Rate{Code: code, PublishedAt: at, Prices: parsed}
+	return s
 }
 
-func prices(r exchange.Rate) [5]string {
-	var out [5]string
-	for i, d := range r.Prices {
-		if d != nil {
-			out[i] = d.String()
-		}
-	}
-	return out
+func same(a, b json.Number) bool {
+	x, okX := new(big.Rat).SetString(string(a))
+	y, okY := new(big.Rat).SetString(string(b))
+	return okX && okY && x.Cmp(y) == 0
 }
 
-func TestSavingIsIdempotentAndAStoredRowDoesNotBlockNewRows(t *testing.T) {
+func TestAStoredDayKeepsItsFirstSnapshotAndReadsBackOnlyTheAskedCodes(t *testing.T) {
 	ctx := context.Background()
-	rates := postgres.New(pgtest.NewDatabase(t, "exchange", postgres.Migrations))
-	first := time.Date(2026, 12, 10, 18, 49, 57, 0, timezone.Beijing)
-	later := first.Add(30 * time.Minute)
-	usd := rate(t, "USD", first, "666.15", "666.15", "668.96", "668.96", "670.53")
-	eur := rate(t, "EUR", first, "", "780.1", "", "800", "790.25")
-	newer := rate(t, "USD", later, "441.5", "0.0244", "", "2357.6", "670.50")
-
-	for i, want := range []int{2, 0} {
-		if n, err := rates.Save(ctx, []exchange.Rate{usd, eur}); err != nil || n != want {
-			t.Fatalf("save %d stored %d rows, %v, want %d", i+1, n, err, want)
+	store := postgres.New(pgtest.NewDatabase(t, "exchange", postgres.Migrations))
+	first := snapshot(t, "2026-05-06", map[string]json.Number{"usd": "1", "cny": "6.66410923", "btc": "1.9559239e-05"})
+	for _, s := range []exchange.Snapshot{
+		first,
+		snapshot(t, "2026-05-06", map[string]json.Number{"usd": "1", "cny": "7"}),
+		snapshot(t, "2026-05-08", map[string]json.Number{"usd": "1", "jpy": "162.42226684"}),
+		snapshot(t, "2026-05-09", map[string]json.Number{"usd": "1", "cny": "6.7"}),
+	} {
+		if err := store.Save(ctx, s); err != nil {
+			t.Fatal(err)
 		}
 	}
-	if n, err := rates.Save(ctx, []exchange.Rate{usd, newer, eur}); err != nil || n != 1 {
-		t.Fatalf("saving a new row next to stored ones stored %d rows, %v, want 1", n, err)
-	}
 
-	for _, want := range []exchange.Rate{newer, eur} {
-		got, ok, err := rates.Latest(ctx, want.Code)
-		if err != nil || !ok || !got.PublishedAt.Equal(want.PublishedAt) || prices(got) != prices(want) {
-			t.Fatalf("latest %s = %v at %v, %v, %v, want %q at %v", want.Code, prices(got), got.PublishedAt, ok, err, prices(want), want.PublishedAt)
-		}
+	got, err := store.Between(ctx, first.Date, first.Date.AddDate(0, 0, 2), []string{"cny", "btc"})
+	if err != nil {
+		t.Fatal(err)
 	}
-	points, err := rates.Middles(ctx, "USD", first)
-	if err != nil || len(points) != 2 || points[0].Middle.String() != "670.53" || points[1].Middle.String() != "670.50" {
-		t.Fatalf("middles of USD = %v, %v, want 670.53 then 670.50", points, err)
+	if len(got) != 2 || got[0].Date.Format(time.DateOnly) != "2026-05-06" || got[1].Date.Format(time.DateOnly) != "2026-05-08" {
+		t.Fatalf("Between returned %v, want 2026-05-06 and 2026-05-08", got)
+	}
+	if r := got[0].Rates; len(r) != 2 || !same(r["cny"], "6.66410923") || !same(r["btc"], "1.9559239e-05") {
+		t.Fatalf("rates of 2026-05-06 = %v, want the first saved cny and btc only", r)
+	}
+	if len(got[1].Rates) != 0 {
+		t.Fatalf("rates of 2026-05-08 = %v, want none of the asked codes", got[1].Rates)
 	}
 }

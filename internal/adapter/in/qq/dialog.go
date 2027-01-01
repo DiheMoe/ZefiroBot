@@ -64,14 +64,14 @@ func (r *registrar) startDialog(dialog plugincall.Dialog) func(*zerino.Ctx, plug
 			state.Plugin = next
 			// 错到上限的这一次在这里结束对话，只回一条，因为等 flow 数到上限时步骤的回复已经发出去了。
 			if action == plugin.Retry && flow.Retries(c) == dialogRetries {
-				return flow.End, c.Reply("回答错太多次了，已结束本次对话~")
+				return flow.End, c.Reply("回答错太多次了，已结束本次对话")
 			}
 			return flowActions[action], r.send(c, m.Workspace, reply)
 		})
 	}
 	f.OnExit(func(c *zerino.Ctx, _ *dialogState, reason flow.ExitReason) error {
 		if reason == flow.ExitCanceled {
-			return c.Reply("已取消~")
+			return c.Reply("已取消")
 		}
 		// 空闲超时要等这个人的下一条消息到来时才发现，那条消息接着交给别的路由处理，所以不回复。
 		return nil

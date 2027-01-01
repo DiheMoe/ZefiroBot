@@ -62,7 +62,7 @@ func TestADialogTakesOnlyTheTextMessagesOfItsStarterAsAnswersUntilItEndsOrIsCanc
 	groupMessage(h, "g", "u", event.RoleMember, "登记")
 	groupMessage(h, "g", "u", event.RoleMember, "/取消")
 
-	want := []string{"叫什么", "回声：一", "按了 x", "确定吗", "登记了回声 二", "回声：三", "叫什么", "已取消~", "回声：四", "叫什么", "已取消~"}
+	want := []string{"叫什么", "回声：一", "按了 x", "确定吗", "登记了回声 二", "回声：三", "叫什么", "已取消", "回声：四", "叫什么", "已取消"}
 	if got := h.Texts(); !slices.Equal(got, want) {
 		t.Fatalf("replies = %q, want %q", got, want)
 	}
@@ -94,7 +94,7 @@ func TestADialogStepThatIsAnsweredWrongTooOftenEndsWithOneReplyAndCountsAgainOnT
 		groupMessage(h, "g", "u", event.RoleMember, text)
 	}
 
-	want := []string{"一加一", "不对", "对了", "还不对", "还不对", "还不对", "回答错太多次了，已结束本次对话~", "一加一"}
+	want := []string{"一加一", "不对", "对了", "还不对", "还不对", "还不对", "回答错太多次了，已结束本次对话", "一加一"}
 	if got := h.Texts(); !slices.Equal(got, want) {
 		t.Fatalf("replies = %q, want %q: a step gets %d wrong answers of its own, and the one after them ends the dialog with a single reply", got, want, dialogRetries)
 	}

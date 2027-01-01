@@ -181,7 +181,6 @@ function PasswordCard({ openid, onChanged }: { openid: string, onChanged: () => 
       <input type="text" name="username" value={openid} autoComplete="username" readOnly hidden />
       <Card
         title="密码"
-        footer="修改后，其他设备会退出登录。"
         footerAction={<Button type="submit" variant="primary" busy={action.pending}>修改密码</Button>}
       >
         <ErrorAlert error={mismatch ? passwordMismatchText : action.error} />

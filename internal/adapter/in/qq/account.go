@@ -62,7 +62,7 @@ func (e *accountCommands) reset(c *zerino.Ctx, workspace plugin.Workspace, actor
 	return c.Reply(text + "\n你在所有设备上的网页登录已全部退出。")
 }
 
-const confirmPrivateOnlyText = "请在私聊中发送此命令，确认码仅在私聊中提供"
+const confirmPrivateOnlyText = "请在私聊中发送此命令"
 
 func (e *accountCommands) confirm(c *zerino.Ctx, workspace plugin.Workspace, actor plugin.Actor) error {
 	args := strings.Fields(c.Route().Args)
@@ -81,7 +81,7 @@ func (e *accountCommands) showResetCode(c *zerino.Ctx, workspace plugin.Workspac
 		return c.Reply(confirmPrivateOnlyText)
 	}
 	if errors.Is(err, account.ErrNoReset) {
-		return c.Reply("令牌无效、已使用或已过期，也可能不是你申请的，或申请时填写的账号名、OpenID 有误，请在网页上重新申请。如果还没有网页账号，请发送“重置密码”")
+		return c.Reply("令牌无效或已过期，请检查账号名或 OpenID 后重新申请。如果还没有网页账号，请发送“重置密码”")
 	}
 	if err != nil {
 		return err

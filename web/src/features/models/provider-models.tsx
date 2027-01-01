@@ -56,7 +56,7 @@ export function ProviderModels({ provider, hidden, query, picked, badgeTextsOf, 
       {waiting && (
         <div role="status" className="space-y-3">
           <ListSkeleton rows={4} />
-          <p className="text-13 text-gray-900">{`服务商响应较慢时，最长约需 ${ModelLookupSeconds} 秒。`}</p>
+          <p className="text-13 text-gray-900">{`最长约需 ${ModelLookupSeconds} 秒。`}</p>
         </div>
       )}
       {!waiting && !list && (

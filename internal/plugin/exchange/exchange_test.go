@@ -96,7 +96,7 @@ func newTestService(source *fakeSource, store *memorySnapshots) *service {
 func TestConversionRepliesFollowTheDefaultListTheGivenTargetsAndTheRoundingRule(t *testing.T) {
 	source := &fakeSource{latest: "2026-12-31", days: map[string]map[string]json.Number{"2026-12-31": rates("6.66410923", "162.42226684")}, downloads: map[string]int{}}
 	s := newTestService(source, &memorySnapshots{saved: map[string]Snapshot{}})
-	date := "数据日期：2026-12-31，" + dateNote
+	date := "数据日期：2026-12-31"
 	tests := []struct {
 		args string
 		want []string
@@ -142,10 +142,8 @@ func TestTrendFillsMissingDaysOnceReusesThemAndRetriesOnlyWhatFailed(t *testing.
 	}
 
 	first := trend()
-	if first.HTML == "" || !strings.Contains(first.Text, "2026-12-25 至 2026-12-31") ||
-		!strings.Contains(first.Text, "数据源没有这 2 天的数据：2026-12-27、2026-12-28") ||
-		!strings.Contains(first.Text, "这 1 天的数据没取到，稍后再查会重新获取：2026-12-29") {
-		t.Fatalf("first trend = %q, want the chart with the gaps listed", first.Text)
+	if first.HTML == "" || !strings.Contains(first.Text, "2026-12-25 至 2026-12-31") {
+		t.Fatalf("first trend = %q, want the chart drawn from the days it has", first.Text)
 	}
 	if _, ok := store.saved["2026-12-28"]; ok {
 		t.Fatal("a snapshot dated another day was saved")

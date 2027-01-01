@@ -12,10 +12,6 @@ export interface PriceDraft {
   rates: Rates
 }
 
-function nothingBackfilledText({ provider, model }: PriceDraft): string {
-  return `${provider} 的 ${model} 价格已保存，但 ${provider} 没有该模型的未定价请求，费用未补算。如果服务商选择有误，请在模型页删除该价格，否则 ${provider} 之后的 ${model} 请求都按此价格计费。`
-}
-
 interface PriceDialogProps {
   initial: PriceDraft
   // 为 true 时服务商和模型不能改，因为改了就是另一个价格。
@@ -44,7 +40,7 @@ export function PriceDialog({ initial, editing, unpriced = false, providers, pro
     if (!saved.ok)
       return
     if (unpriced && saved.value.filled && saved.value.filled_calls === 0)
-      toast(nothingBackfilledText(submitted), 'warning')
+      toast('价格已保存，没有需要补算的请求', 'warning')
     else
       toast(priceSavedText(`${submitted.provider} 的 ${submitted.model} 价格已保存`, saved.value))
     onClose()

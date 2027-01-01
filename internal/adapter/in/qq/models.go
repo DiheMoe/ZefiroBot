@@ -90,24 +90,20 @@ func (a *agentCommands) models(c *zerino.Ctx, workspace plugin.Workspace, su *ll
 		if err != nil {
 			return err
 		}
-		text := "已选择 " + selectionText(sel) + "。所有群聊和私聊的下一次请求需要重建缓存。"
+		text := "已选择 " + selectionText(sel)
 		if !sel.Verified {
-			text += "\n无法向服务商验证该模型，推理强度将原样发送。"
+			text += "\n无法向服务商验证该模型"
 		}
-		return c.Reply(message.EscapeTags(text + unpricedText(sel.ChosenModel, sel.HasBudget)))
+		return c.Reply(message.EscapeTags(text + unpricedText(sel.ChosenModel)))
 	}
 	return c.Reply("用法：\n模型\n模型 <服务商>\n模型 <服务商> <模型>")
 }
 
-func unpricedText(m llm.ChosenModel, budgeted bool) string {
+func unpricedText(m llm.ChosenModel) string {
 	if m.PriceSource.Priced() {
 		return ""
 	}
-	text := "\n该模型未手动设置价格，已拉取的 models.dev 数据中也没有它的价格，请用“价格”命令设置。"
-	if budgeted {
-		text += unpricedNote
-	}
-	return text
+	return "\n该模型没有价格，不计入预算，请用“价格”命令设置"
 }
 
 type extraModelCommand struct {
@@ -122,13 +118,13 @@ var (
 		use:   llm.CompactionModel,
 		name:  command.CompactionModel,
 		unset: "未设置压缩模型，压缩时使用主模型",
-		usage: "用法：\n压缩模型\n压缩模型 <服务商> <模型>\n压缩模型 清除\n压缩模型用于将较早的对话写成摘要，可以选择价格较低的模型。设置后，对话闲置一段时间也会压缩。对话超过上限需要压缩时，如果超出它的上下文窗口或它未能生成摘要，该次压缩使用主模型",
+		usage: "用法：\n压缩模型\n压缩模型 <服务商> <模型>\n压缩模型 清除\n压缩模型用于将较早的对话写成摘要",
 	}
 	fallbackCommand = extraModelCommand{
 		use:   llm.FallbackModel,
 		name:  command.FallbackModel,
 		unset: "未设置备用模型，主模型暂时不可用时回答失败",
-		usage: "用法：\n备用模型\n备用模型 <服务商> <模型>\n备用模型 清除\n主模型过载、出错、无法连接或被限流时，本轮回答改用备用模型，下一轮仍先使用主模型。API Key 有误或服务商账户达到消费上限时不切换",
+		usage: "用法：\n备用模型\n备用模型 <服务商> <模型>\n备用模型 清除\n主模型暂时不可用时，本轮回答改用备用模型",
 	}
 )
 
@@ -180,9 +176,9 @@ func (a *agentCommands) extraModel(e extraModelCommand) func(*zerino.Ctx, plugin
 			}
 			text := "已选择。" + e.text(sel)
 			if !e.of(sel).Verified {
-				text += "\n无法向服务商验证该模型，其上下文窗口、输出上限和推理强度按未知处理。"
+				text += "\n无法向服务商验证该模型"
 			}
-			return c.Reply(message.EscapeTags(text + unpricedText(e.of(sel), sel.HasBudget)))
+			return c.Reply(message.EscapeTags(text + unpricedText(e.of(sel))))
 		}
 		return c.Reply(e.usage)
 	}

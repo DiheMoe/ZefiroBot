@@ -62,7 +62,7 @@ export function WorkspacePage() {
         <EmptyState
           icon={<WorkspacesIcon className="h-5 w-5" />}
           title="找不到该群聊或私聊"
-          description={`你可能不在该群聊中，或者近 ${VisibleDays} 天没有在其中发言。`}
+          description={`只能查看近 ${VisibleDays} 天内发过言的群聊。`}
           action={<ButtonLink to="/workspaces">返回聊天</ButtonLink>}
         />
       )}

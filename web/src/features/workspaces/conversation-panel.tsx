@@ -38,9 +38,9 @@ export function ConversationPanel({ kind, id }: { kind: string, id: string }) {
         : <EmptyState icon={icon} title="没有更早的会话记录" />)}
       {data && data.turns.length > 0 && (
         <div className="space-y-8">
-          {byDay(data.turns).map((group, index) => (
+          {byDay(data.turns).map(group => (
             <section key={group.day}>
-              <SectionTitle action={index === 0 && <span className="text-13 text-gray-900">不含模型的思考内容</span>}>{formatDay(group.day)}</SectionTitle>
+              <SectionTitle>{formatDay(group.day)}</SectionTitle>
               <div className="space-y-4">
                 {group.turns.map(turn => <Turn key={turn[0].seq} entries={turn} />)}
               </div>

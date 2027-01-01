@@ -25,7 +25,6 @@ const ID = "exchange"
 const (
 	usage       = "用法：汇率 [金额]货币 [目标货币...]，例如 汇率 100美元 日元 欧元；汇率 走势 美元 [日元] [30天]；汇率 列表；汇率 搜索 关键词"
 	amountUsage = "金额必须大于 0，最多 12 位整数和 6 位小数"
-	dateNote    = "每日参考汇率，不是银行结售汇牌价"
 	searchLimit = 20
 )
 
@@ -80,9 +79,8 @@ func New(snapshots Snapshots, source Source, logger *slog.Logger) plugin.Plugin 
 			{Names: []string{"汇率"}, Permission: plugin.Everyone, Kind: plugin.RecognizableArgs(isQuery), Run: s.query},
 		},
 		Tools: []plugin.Tool{{
-			Name: "exchange_rate",
-			Description: "按数据源最新一天的每日参考汇率换算货币，支持法币、贵金属和加密资产。用户问汇率、一笔钱能换多少别的货币时调用，不要自己编。" +
-				"这不是银行的结售汇牌价，也没有日内报价。",
+			Name:        "exchange_rate",
+			Description: "按数据源最新一天的每日参考汇率换算货币，支持法币、贵金属和加密资产。用户问汇率、一笔钱能换多少别的货币时调用，不要自己编。",
 			Params: []plugin.Param{
 				{Name: "source", Description: "源货币的代码、中文名或常用别名，例如 USD、日元、美金。", Type: plugin.ParamString, Required: true},
 				{Name: "target", Description: "目标货币，写法同 source，默认人民币。", Type: plugin.ParamString},
@@ -278,7 +276,7 @@ func (s *service) defaults(ctx context.Context) (plugin.Reply, error) {
 }
 
 func dateLine(s Snapshot) string {
-	return "数据日期：" + s.day() + "，" + dateNote
+	return "数据日期：" + s.day()
 }
 
 func (s *service) latest(ctx context.Context) (snapshot Snapshot, reply plugin.Reply, ok bool) {

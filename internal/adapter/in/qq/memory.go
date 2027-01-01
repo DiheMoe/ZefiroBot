@@ -134,7 +134,7 @@ func (a *agentCommands) memory(c *zerino.Ctx, workspace plugin.Workspace, actor 
 		if err := a.memories.TurnMemoryOff(c, actor); err != nil {
 			return err
 		}
-		return c.Reply("个人记忆已关闭，你在所有群聊和私聊中的个人记忆，以及聊天记录搜索中你的发言均已删除。关闭期间不记录你的个人记忆，也不从你的发言中整理记忆。发送“记忆 开启”重新开启。")
+		return c.Reply("个人记忆已关闭，你在所有群聊和私聊中的个人记忆，以及聊天记录搜索中你的发言均已删除。发送“记忆 开启”重新开启。")
 	case action == "开启" && rest == "":
 		if err := a.memories.TurnMemoryOn(c, actor); err != nil {
 			return err
@@ -204,14 +204,14 @@ func (a *agentCommands) globalMemory(c *zerino.Ctx, _ plugin.Workspace, su *memo
 		if err != nil {
 			return err
 		}
-		return c.Reply(fmt.Sprintf("已添加全局记忆 #%d，所有群聊和私聊的下一次请求需要重建缓存", id))
+		return c.Reply(fmt.Sprintf("已添加全局记忆 #%d", id))
 	}
 	action, rest := memoryAction(args, []string{"删除"})
 	if id, ok := memoryID(rest); action == "删除" && ok {
 		if err := su.ForgetGlobalMemory(c, id); err != nil {
 			return err
 		}
-		return c.Reply(fmt.Sprintf("已删除全局记忆 #%d，所有群聊和私聊的下一次请求需要重建缓存", id))
+		return c.Reply(fmt.Sprintf("已删除全局记忆 #%d", id))
 	}
 	return c.Reply(globalMemoryCommandHelp)
 }

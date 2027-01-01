@@ -2,7 +2,6 @@ package exchange
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"log/slog"
 	"sync"
@@ -13,8 +12,6 @@ const (
 	historyFetchers = 6
 	historyTimeout  = time.Minute
 )
-
-var errWrongDay = errors.New("数据源返回的日期和要的不一样")
 
 // 同一天正在下载时，别的查询等这次的结果，不重复下载。
 type history struct {
@@ -93,7 +90,7 @@ func (h *history) download(ctx context.Context, day time.Time) (Snapshot, error)
 		return Snapshot{}, err
 	}
 	if want := day.Format(time.DateOnly); s.day() != want {
-		return Snapshot{}, fmt.Errorf("要 %s，返回的是 %s：%w", want, s.day(), errWrongDay)
+		return Snapshot{}, fmt.Errorf("数据源返回的日期不对：要 %s，返回的是 %s", want, s.day())
 	}
 	h.keep(ctx, s)
 	return s, nil

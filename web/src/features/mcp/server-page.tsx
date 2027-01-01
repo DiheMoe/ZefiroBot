@@ -73,7 +73,7 @@ function ServerView({ name }: { name: string }) {
       <>
         <PageHeader title={name} crumbs={crumbs} />
         {detail.loading && <ListSkeleton rows={4} />}
-        {detail.errorStatus === 404 ? <EmptyState title="MCP 服务器不存在" description="可能已被删除。" /> : <ErrorAlert error={detail.error} />}
+        {detail.errorStatus === 404 ? <EmptyState title="MCP 服务器不存在" /> : <ErrorAlert error={detail.error} />}
       </>
     )
   }

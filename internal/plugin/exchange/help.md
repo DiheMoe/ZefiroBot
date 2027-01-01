@@ -1,6 +1,6 @@
 # 汇率
 
-按每日参考汇率换算货币、查看走势，数据来自 [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api)，不是银行结售汇牌价，也没有日内报价。
+按每日参考汇率换算货币、查看走势，数据来自 [fawazahmed0/exchange-api](https://github.com/fawazahmed0/exchange-api)。
 
 ## 命令列表
 

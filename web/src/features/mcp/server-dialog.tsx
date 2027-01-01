@@ -71,7 +71,7 @@ export function ServerDialog({ editing, onClose, onSaved }: ServerDialogProps) {
       {editing && !refilling && (
         <SwitchRow
           label="保留已保存的请求头"
-          hint={editing.headers.length > 0 ? editing.headers.join('、') : '当前未设置请求头。'}
+          hint={editing.headers.join('、')}
           enabled={keepsHeaders}
           disabled={urlChanged}
           onChange={setKeepSwitch}

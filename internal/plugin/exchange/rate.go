@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// 金额按写法保存，例如 12.50 是 Units 1250、Scale 2，这样回复里的金额和用户写的一样。
+// 12.50 存成 Units 1250、Scale 2，回复里的金额才和用户写的一样。
 type Decimal struct {
 	Units int64
 	Scale int32
@@ -46,14 +46,12 @@ func (d Decimal) rat() *big.Rat {
 	return new(big.Rat).SetFrac(big.NewInt(d.Units), denom)
 }
 
-// Snapshot 是数据源某一天的美元基准汇率，Rates 的键是小写的代码，值是 1 美元折合的数量，按数据源的写法保存。
-// 从存储读出的快照可能只有要用的几种货币。
+// Rates 的键是小写的代码，值是 1 美元折合的数量。
 type Snapshot struct {
 	Date  time.Time
 	Rates map[string]json.Number
 }
 
-// NewSnapshot 校验来自数据源或存储的数据，date 的格式是 YYYY-MM-DD。
 func NewSnapshot(date string, rates map[string]json.Number) (Snapshot, error) {
 	day, err := time.Parse(time.DateOnly, date)
 	if err != nil {
@@ -80,7 +78,7 @@ func parseRate(v json.Number) (*big.Rat, bool) {
 
 func (s Snapshot) day() string { return s.Date.Format(time.DateOnly) }
 
-// 1 from 折合多少 to，快照里没有其中一种时 ok 为 false。
+// 1 from 折合多少 to。
 func (s Snapshot) rate(from, to currency) (r *big.Rat, ok bool) {
 	f, okFrom := s.Rates[from.key()]
 	t, okTo := s.Rates[to.key()]
@@ -102,7 +100,7 @@ func (s Snapshot) convert(amount Decimal, from, to currency) (*big.Rat, bool) {
 
 var hundredth = big.NewRat(1, 100)
 
-// 两位小数，非零而绝对值不到 0.01 时保留两位有效数字，否则小面额的结果都成了 0.00。
+// 不到 0.01 时保留两位有效数字，否则小面额的结果都成了 0.00。
 func amountText(v *big.Rat) string {
 	abs := new(big.Rat).Abs(v)
 	if abs.Sign() == 0 || abs.Cmp(hundredth) >= 0 {
@@ -116,7 +114,7 @@ func amountText(v *big.Rat) string {
 	return v.FloatString(decimals)
 }
 
-// 汇率至少 4 位有效数字、至少两位小数，否则日元兑人民币这样的走势只剩一两位数字，看不出涨跌。
+// 至少 4 位有效数字，否则日元兑人民币这样的走势看不出涨跌。
 func rateText(v *big.Rat) string {
 	f, _ := v.Float64()
 	return v.FloatString(max(2, 3-int(math.Floor(math.Log10(f)))))

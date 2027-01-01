@@ -11,7 +11,6 @@ func listText() string {
 	return fmt.Sprintf("支持 %d 种货币和资产，可以发“汇率 搜索 关键词”查找", len(currencies))
 }
 
-// 完全相同的排在最前面，然后是开头相同的。q 要先经过 normalize。
 func matching(q string) []currency {
 	type match struct {
 		c    currency
@@ -82,7 +81,6 @@ func listHTML() string {
 		sections[c.category].Items = append(sections[c.category].Items, listItem{c.name, c.code})
 	}
 	var b strings.Builder
-	// 模板是固定的，执行出错只能是模板写错了。
 	if err := listPage.Execute(&b, struct {
 		Count    int
 		Sections []listSection

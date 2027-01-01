@@ -17,7 +17,6 @@ const (
 	baseURL = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@"
 	path    = "/v1/currencies/usd.min.json"
 	timeout = 15 * time.Second
-	// 实际不到 10 KB。
 	maxBody = 1 << 20
 )
 
@@ -33,7 +32,7 @@ func (c *Client) Latest(ctx context.Context) (exchange.Snapshot, error) {
 	return c.fetch(ctx, "latest")
 }
 
-// 历史数据按 npm 包的版本号取，版本号是不补零的 YYYY.M.D，例如 2026.5.6。
+// 历史数据的版本号是不补零的日期，例如 2026.5.6。
 func (c *Client) Day(ctx context.Context, day time.Time) (exchange.Snapshot, error) {
 	return c.fetch(ctx, fmt.Sprintf("%d.%d.%d", day.Year(), day.Month(), day.Day()))
 }

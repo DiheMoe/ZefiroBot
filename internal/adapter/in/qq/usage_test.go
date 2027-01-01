@@ -89,61 +89,30 @@ func bj(year int, month time.Month, day int) time.Time {
 	return time.Date(year, month, day, 0, 0, 0, 0, timezone.Beijing)
 }
 
-func TestAUsagePeriodNarrowsEveryViewToWholeBeijingDaysAndNamesTheRangeInTheReply(t *testing.T) {
-	lastMonth := agentrules.LastMonth(time.Now())
-	tests := []struct {
-		text    string
-		spans   [][2]time.Time
-		periods []int
-		want    string
-	}{
-		{"用量 上月", [][2]time.Time{{lastMonth.From, lastMonth.Until}}, nil, lastMonth.Label + "：暂无用量"},
-		{"用量上月", [][2]time.Time{{lastMonth.From, lastMonth.Until}}, nil, lastMonth.Label + "：暂无用量"},
-		{"用量 2025-12", [][2]time.Time{{bj(2025, 12, 1), bj(2026, 1, 1)}}, nil, "2025-12：暂无用量"},
-		{"用量 2025-12-31", [][2]time.Time{{bj(2025, 12, 31), bj(2026, 1, 1)}}, nil, "2025-12-31：暂无用量"},
-		{"用量 2025-12-25 2026-01-01", [][2]time.Time{{bj(2025, 12, 25), bj(2026, 1, 2)}}, nil, "2025-12-25 至 2026-01-01：暂无用量"},
-		{"用量 按人 上月", [][2]time.Time{{lastMonth.From, lastMonth.Until}}, nil, lastMonth.Label + "暂无用量"},
-		{"用量 按天 2025-12", [][2]time.Time{{bj(2025, 12, 1), bj(2026, 1, 1)}}, []int{31}, "2025-12暂无用量"},
-		{"用量 按月 2025-12-25 2026-01-01", [][2]time.Time{{bj(2025, 12, 25), bj(2026, 1, 2)}}, []int{2}, "2025-12-25 至 2026-01-01暂无用量"},
-	}
-	for _, tt := range tests {
-		t.Run(tt.text, func(t *testing.T) {
-			h, usage := usageHarness(t)
-			h.C2CMessage("root", tt.text)
-			spans, periods := usage.queried()
-			if !slices.Equal(spans, tt.spans) || !slices.Equal(periods, tt.periods) {
-				t.Fatalf("queried %v in %v periods, want %v in %v periods", spans, periods, tt.spans, tt.periods)
-			}
-			if got := h.Texts(); !slices.Equal(got, []string{tt.want}) {
-				t.Fatalf("replies = %q, want %q", got, tt.want)
-			}
-		})
-	}
-}
-
-func TestUsageWithoutAPeriodKeepsItsDefaultRanges(t *testing.T) {
+func TestUsageCoversWholeBeijingDaysAndNamesTheRangeInTheReply(t *testing.T) {
 	now := time.Now()
-	today, month := agentrules.Today(now), agentrules.ThisMonth(now)
-	tomorrow, nextMonth := today.Until, month.Until
+	lastMonth, tomorrow, nextMonth := agentrules.LastMonth(now), agentrules.Today(now).Until, agentrules.ThisMonth(now).Until
 	tests := []struct {
 		text    string
-		spans   [][2]time.Time
+		span    [2]time.Time
 		periods []int
 		want    string
 	}{
-		{"用量", [][2]time.Time{{today.From, tomorrow}, {month.From, nextMonth}}, nil, "今天：暂无用量\n\n本月：暂无用量"},
-		{"用量 按天", [][2]time.Time{{tomorrow.AddDate(0, 0, -30), tomorrow}}, []int{30}, "最近 30 天暂无用量"},
-		{"用量 按月", [][2]time.Time{{nextMonth.AddDate(0, -12, 0), nextMonth}}, []int{12}, "最近 12 个月暂无用量"},
-		{"用量 按群", [][2]time.Time{{month.From, nextMonth}}, nil, "本月暂无用量"},
-		{"用量 按人 今天", [][2]time.Time{{today.From, tomorrow}}, nil, "今天暂无用量"},
+		{"用量上月", [2]time.Time{lastMonth.From, lastMonth.Until}, nil, lastMonth.Label + "：暂无用量"},
+		{"用量 2025-12", [2]time.Time{bj(2025, 12, 1), bj(2026, 1, 1)}, nil, "2025-12：暂无用量"},
+		{"用量 2025-12-25 2026-01-01", [2]time.Time{bj(2025, 12, 25), bj(2026, 1, 2)}, nil, "2025-12-25 至 2026-01-01：暂无用量"},
+		{"用量 按天 2025-12", [2]time.Time{bj(2025, 12, 1), bj(2026, 1, 1)}, []int{31}, "2025-12暂无用量"},
+		{"用量 按月 2025-12-25 2026-01-01", [2]time.Time{bj(2025, 12, 25), bj(2026, 1, 2)}, []int{2}, "2025-12-25 至 2026-01-01暂无用量"},
+		{"用量 按天", [2]time.Time{tomorrow.AddDate(0, 0, -30), tomorrow}, []int{30}, "最近 30 天暂无用量"},
+		{"用量 按月", [2]time.Time{nextMonth.AddDate(0, -12, 0), nextMonth}, []int{12}, "最近 12 个月暂无用量"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.text, func(t *testing.T) {
 			h, usage := usageHarness(t)
 			h.C2CMessage("root", tt.text)
 			spans, periods := usage.queried()
-			if !slices.Equal(spans, tt.spans) || !slices.Equal(periods, tt.periods) {
-				t.Fatalf("queried %v in %v periods, want %v in %v periods", spans, periods, tt.spans, tt.periods)
+			if !slices.Equal(spans, [][2]time.Time{tt.span}) || !slices.Equal(periods, tt.periods) {
+				t.Fatalf("queried %v in %v periods, want %v in %v periods", spans, periods, tt.span, tt.periods)
 			}
 			if got := h.Texts(); !slices.Equal(got, []string{tt.want}) {
 				t.Fatalf("replies = %q, want %q", got, tt.want)

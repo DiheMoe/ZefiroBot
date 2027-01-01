@@ -16,9 +16,8 @@ import (
 const (
 	defaultDays = 30
 	maxDays     = 365
-	// 缺的日期太多时只列出这么多个。
-	listedDays = 10
-	trendUsage = "用法：汇率 走势 货币 [目标货币] [天数]，例如 汇率 走势 美元、汇率 走势 美元 日元 30天，目标货币默认人民币"
+	listedDays  = 10
+	trendUsage  = "用法：汇率 走势 货币 [目标货币] [天数]，例如 汇率 走势 美元、汇率 走势 美元 日元 30天，目标货币默认人民币"
 )
 
 var daysPattern = regexp.MustCompile(`^([0-9]{1,4})天?$`)

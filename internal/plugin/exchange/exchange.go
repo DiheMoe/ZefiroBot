@@ -31,21 +31,19 @@ const (
 
 var (
 	defaultAmount = Decimal{Units: 100}
-	// 第一种是没写目标货币、也没写源货币时折算成的货币。
+	// 第一种也是走势和工具默认的目标货币。
 	defaultList = []string{"CNY", "USD", "JPY"}
 )
 
 type Snapshots interface {
 	// 同一天已经存过时跳过，存着的快照不改。
 	Save(ctx context.Context, s Snapshot) error
-	// Between 按日期从早到晚返回 since 到 until 之间（含两头）存着的快照，Rates 里只有 codes 里的货币。
+	// 含首尾两天，按日期从早到晚，Rates 里只有 codes 里的货币。
 	Between(ctx context.Context, since, until time.Time, codes []string) ([]Snapshot, error)
 }
 
-// 知道是数据源那边的故障时，要返回包着 *Unavailable 的错误。
 type Source interface {
 	Latest(ctx context.Context) (Snapshot, error)
-	// 数据源没有这一天的数据时返回 ErrNoSnapshot。
 	Day(ctx context.Context, day time.Time) (Snapshot, error)
 }
 
@@ -141,7 +139,6 @@ func isQuery(_ context.Context, call plugin.Call) (bool, error) {
 	return ok && len(unknown) == 0, nil
 }
 
-// 金额写在货币前后都行，连着写或者隔开都行。
 // 货币的代码可能以数字开头，例如 1INCH，所以先把整段当作货币查。
 var (
 	leadingAmount  = regexp.MustCompile(`^[0-9]+(?:\.[0-9]+)?`)
@@ -155,7 +152,6 @@ type source struct {
 	currencyText string
 }
 
-// rest 是源货币后面的部分。ok 为 false 时 f 不是以金额或者货币开头的。
 func parseSource(f []string) (src source, rest []string, ok bool) {
 	src.amount, src.amountOK = defaultAmount, true
 	if m := trailingAmount.FindStringSubmatch(f[0]); m != nil {
@@ -238,7 +234,6 @@ func (s *service) query(ctx context.Context, call plugin.Call) (plugin.Reply, er
 	return plugin.Reply{Text: strings.Join(append(lines, dateLine(snapshot)), "\n")}, nil
 }
 
-// 没写目标时按默认列表的顺序，去掉源货币自己。写了的按写的顺序去重，可以是源货币自己。
 func targetsOf(src currency, rest []string) (targets []currency, unknown []string) {
 	if len(rest) == 0 {
 		for _, code := range defaultList {
@@ -286,8 +281,6 @@ func dateLine(s Snapshot) string {
 	return "数据日期：" + s.day() + "，" + dateNote
 }
 
-// 每次查询都向数据源要最新的数据，取到的快照存下来给走势用。
-// ok 为 false 时 reply 是说明数据源故障的回复。
 func (s *service) latest(ctx context.Context) (snapshot Snapshot, reply plugin.Reply, ok bool) {
 	snapshot, err := s.source.Latest(ctx)
 	if err != nil {
@@ -297,7 +290,6 @@ func (s *service) latest(ctx context.Context) (snapshot Snapshot, reply plugin.R
 	return snapshot, plugin.Reply{}, true
 }
 
-// 数据源的故障都要明确告诉用户，原因只用 Unavailable.Reason，因为原始的错误里可能有内部的地址。
 func (s *service) unavailable(ctx context.Context, err error) string {
 	s.logger.WarnContext(ctx, "没取到最新的汇率", "error", err)
 	reason := "汇率数据源暂时不可用"

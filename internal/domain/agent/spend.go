@@ -58,7 +58,7 @@ var (
 	ErrReversedPeriod = errors.New("结束日期早于开始日期")
 )
 
-// Span 是北京时间的一段时间，含 From，不含 Until。
+// 含 From，不含 Until。
 type Span struct {
 	From  time.Time
 	Until time.Time
@@ -96,7 +96,6 @@ func LastMonths(n int) Period {
 	}
 }
 
-// 区间含首尾两天，月和日可以不补零。
 func ParseUsagePeriod(fields []string) (Period, error) {
 	if len(fields) == 1 {
 		switch fields[0] {

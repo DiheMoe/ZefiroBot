@@ -23,10 +23,7 @@ var categoryNames = [...]string{
 	crypto:  "加密资产",
 }
 
-// 代码是数据源里的代码转成大写。
-// 现行和已停用的货币、贵金属按 CLDR 的中文名和货币数据区分。
-// 没有公认中文名的加密资产沿用数据源的英文名，数据源没写名字的用代码。
-// 数据源有几个名字是同代号的另一种币，按价格核对后改成了实际的币，例如 POL 是 Polygon。
+// 没有公认中文名的加密资产用数据源的英文名，有几个数据源写成了同代号的另一种币，这里按价格核对后改过。
 type currency struct {
 	code     string
 	name     string
@@ -469,7 +466,6 @@ func lookup(s string) (currency, bool) {
 	return c, ok
 }
 
-// 数据源里的键是小写的代码。
 func (c currency) key() string { return strings.ToLower(c.code) }
 
 func (c currency) label() string { return c.name + "（" + c.code + "）" }

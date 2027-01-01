@@ -1415,10 +1415,15 @@ SELECT width_bucket(started_at, $1::timestamptz[])::int AS period,
        count(*) FILTER (WHERE cost_micro_usd IS NULL) AS unpriced,
        COALESCE(sum(cost_micro_usd), 0)::bigint AS cost_micro_usd
 FROM platform.agent_usage
-WHERE started_at >= ($1::timestamptz[])[1]
+WHERE started_at >= ($1::timestamptz[])[1] AND started_at < $2
 GROUP BY period
 ORDER BY period
 `
+
+type SpendByPeriodParams struct {
+	Starts []time.Time
+	Until  time.Time
+}
 
 type SpendByPeriodRow struct {
 	Period       int32
@@ -1427,8 +1432,8 @@ type SpendByPeriodRow struct {
 	CostMicroUsd int64
 }
 
-func (q *Queries) SpendByPeriod(ctx context.Context, starts []time.Time) ([]SpendByPeriodRow, error) {
-	rows, err := q.db.Query(ctx, spendByPeriod, starts)
+func (q *Queries) SpendByPeriod(ctx context.Context, arg SpendByPeriodParams) ([]SpendByPeriodRow, error) {
+	rows, err := q.db.Query(ctx, spendByPeriod, arg.Starts, arg.Until)
 	if err != nil {
 		return nil, err
 	}
@@ -1459,10 +1464,15 @@ SELECT openid,
        count(*) FILTER (WHERE cost_micro_usd IS NULL) AS unpriced,
        COALESCE(sum(cost_micro_usd), 0)::bigint AS cost_micro_usd
 FROM platform.agent_usage
-WHERE started_at >= $1
+WHERE started_at >= $1 AND started_at < $2
 GROUP BY openid, private
 ORDER BY cost_micro_usd DESC, openid, private
 `
+
+type SpendByRequesterParams struct {
+	Since time.Time
+	Until time.Time
+}
 
 type SpendByRequesterRow struct {
 	OpenID       string
@@ -1472,8 +1482,8 @@ type SpendByRequesterRow struct {
 	CostMicroUsd int64
 }
 
-func (q *Queries) SpendByRequester(ctx context.Context, startedAt time.Time) ([]SpendByRequesterRow, error) {
-	rows, err := q.db.Query(ctx, spendByRequester, startedAt)
+func (q *Queries) SpendByRequester(ctx context.Context, arg SpendByRequesterParams) ([]SpendByRequesterRow, error) {
+	rows, err := q.db.Query(ctx, spendByRequester, arg.Since, arg.Until)
 	if err != nil {
 		return nil, err
 	}
@@ -1504,10 +1514,15 @@ SELECT workspace_kind, workspace_id,
        count(*) FILTER (WHERE cost_micro_usd IS NULL) AS unpriced,
        COALESCE(sum(cost_micro_usd), 0)::bigint AS cost_micro_usd
 FROM platform.agent_usage
-WHERE started_at >= $1
+WHERE started_at >= $1 AND started_at < $2
 GROUP BY workspace_kind, workspace_id
 ORDER BY cost_micro_usd DESC, workspace_kind, workspace_id
 `
+
+type SpendByWorkspaceParams struct {
+	Since time.Time
+	Until time.Time
+}
 
 type SpendByWorkspaceRow struct {
 	WorkspaceKind string
@@ -1517,8 +1532,8 @@ type SpendByWorkspaceRow struct {
 	CostMicroUsd  int64
 }
 
-func (q *Queries) SpendByWorkspace(ctx context.Context, startedAt time.Time) ([]SpendByWorkspaceRow, error) {
-	rows, err := q.db.Query(ctx, spendByWorkspace, startedAt)
+func (q *Queries) SpendByWorkspace(ctx context.Context, arg SpendByWorkspaceParams) ([]SpendByWorkspaceRow, error) {
+	rows, err := q.db.Query(ctx, spendByWorkspace, arg.Since, arg.Until)
 	if err != nil {
 		return nil, err
 	}
@@ -1829,10 +1844,15 @@ SELECT model,
        count(*) FILTER (WHERE cost_micro_usd IS NULL) AS unpriced,
        count(*) FILTER (WHERE usage_incomplete) AS incomplete
 FROM platform.agent_usage
-WHERE started_at >= $1
+WHERE started_at >= $1 AND started_at < $2
 GROUP BY model
 ORDER BY cost_micro_usd DESC, model
 `
+
+type UsageByModelParams struct {
+	Since time.Time
+	Until time.Time
+}
 
 type UsageByModelRow struct {
 	Model              string
@@ -1847,8 +1867,8 @@ type UsageByModelRow struct {
 	Incomplete         int64
 }
 
-func (q *Queries) UsageByModel(ctx context.Context, startedAt time.Time) ([]UsageByModelRow, error) {
-	rows, err := q.db.Query(ctx, usageByModel, startedAt)
+func (q *Queries) UsageByModel(ctx context.Context, arg UsageByModelParams) ([]UsageByModelRow, error) {
+	rows, err := q.db.Query(ctx, usageByModel, arg.Since, arg.Until)
 	if err != nil {
 		return nil, err
 	}

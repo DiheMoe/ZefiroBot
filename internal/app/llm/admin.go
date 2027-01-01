@@ -468,11 +468,12 @@ func (su *SuperUser) SetEffort(ctx context.Context, e agentrules.Effort) (ModelS
 
 func (su *SuperUser) Usage(ctx context.Context) (UsageReport, error) {
 	now := time.Now()
-	today, err := su.s.d.Usage.SumUsage(ctx, agentrules.DayStart(now))
+	day, thisMonth := agentrules.Today(now), agentrules.ThisMonth(now)
+	today, err := su.s.d.Usage.SumUsage(ctx, day.From, day.Until)
 	if err != nil {
 		return UsageReport{}, err
 	}
-	month, err := su.s.d.Usage.SumUsage(ctx, agentrules.MonthStart(now))
+	month, err := su.s.d.Usage.SumUsage(ctx, thisMonth.From, thisMonth.Until)
 	if err != nil {
 		return UsageReport{}, err
 	}
@@ -484,7 +485,8 @@ func (su *SuperUser) Budgets(ctx context.Context) (BudgetReport, ModelSelection,
 	if err != nil {
 		return BudgetReport{}, ModelSelection{}, err
 	}
-	today, err := su.s.d.Usage.SumUsage(ctx, agentrules.DayStart(time.Now()))
+	day := agentrules.Today(time.Now())
+	today, err := su.s.d.Usage.SumUsage(ctx, day.From, day.Until)
 	if err != nil {
 		return BudgetReport{}, ModelSelection{}, err
 	}

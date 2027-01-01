@@ -129,7 +129,7 @@ func (s *Service) watchGlobalBudget(ctx context.Context, workspace plugin.Worksp
 		return
 	}
 	alert := port.GlobalBudgetAlert{Percent: percent, Spent: spent, Budget: budget}
-	sum, err := s.d.Usage.SumUsage(storeCtx, day)
+	sum, err := s.d.Usage.SumUsage(storeCtx, day, day.AddDate(0, 0, 1))
 	switch {
 	case err != nil:
 		s.warn(ctx, workspace, "读取今天花得最多的人失败", err)

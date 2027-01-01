@@ -113,16 +113,16 @@ func (u *UsageLog) FillCosts(ctx context.Context, costs []port.CallCost) ([]port
 	return filled, nil
 }
 
-func (u *UsageLog) SumUsage(ctx context.Context, since time.Time) (agent.UsageSummary, error) {
-	models, err := u.q.UsageByModel(ctx, since)
+func (u *UsageLog) SumUsage(ctx context.Context, since, until time.Time) (agent.UsageSummary, error) {
+	models, err := u.q.UsageByModel(ctx, query.UsageByModelParams{Since: since, Until: until})
 	if err != nil {
 		return agent.UsageSummary{}, fmt.Errorf("按模型汇总用量：%w", err)
 	}
-	requesters, err := u.q.SpendByRequester(ctx, since)
+	requesters, err := u.q.SpendByRequester(ctx, query.SpendByRequesterParams{Since: since, Until: until})
 	if err != nil {
 		return agent.UsageSummary{}, fmt.Errorf("按发起人汇总花费：%w", err)
 	}
-	workspaces, err := u.q.SpendByWorkspace(ctx, since)
+	workspaces, err := u.q.SpendByWorkspace(ctx, query.SpendByWorkspaceParams{Since: since, Until: until})
 	if err != nil {
 		return agent.UsageSummary{}, fmt.Errorf("按工作区汇总花费：%w", err)
 	}
@@ -159,8 +159,8 @@ func (u *UsageLog) SumUsage(ctx context.Context, since time.Time) (agent.UsageSu
 	return sum, nil
 }
 
-func (u *UsageLog) SpendByPeriod(ctx context.Context, starts []time.Time) ([]agent.PeriodSpend, error) {
-	rows, err := u.q.SpendByPeriod(ctx, starts)
+func (u *UsageLog) SpendByPeriod(ctx context.Context, starts []time.Time, until time.Time) ([]agent.PeriodSpend, error) {
+	rows, err := u.q.SpendByPeriod(ctx, query.SpendByPeriodParams{Starts: starts, Until: until})
 	if err != nil {
 		return nil, fmt.Errorf("按时间段汇总花费：%w", err)
 	}

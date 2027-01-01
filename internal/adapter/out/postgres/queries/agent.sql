@@ -332,7 +332,7 @@ SELECT model,
        count(*) FILTER (WHERE cost_micro_usd IS NULL) AS unpriced,
        count(*) FILTER (WHERE usage_incomplete) AS incomplete
 FROM platform.agent_usage
-WHERE started_at >= $1
+WHERE started_at >= @since AND started_at < @until
 GROUP BY model
 ORDER BY cost_micro_usd DESC, model;
 
@@ -343,7 +343,7 @@ SELECT openid,
        count(*) FILTER (WHERE cost_micro_usd IS NULL) AS unpriced,
        COALESCE(sum(cost_micro_usd), 0)::bigint AS cost_micro_usd
 FROM platform.agent_usage
-WHERE started_at >= $1
+WHERE started_at >= @since AND started_at < @until
 GROUP BY openid, private
 ORDER BY cost_micro_usd DESC, openid, private;
 
@@ -353,7 +353,7 @@ SELECT workspace_kind, workspace_id,
        count(*) FILTER (WHERE cost_micro_usd IS NULL) AS unpriced,
        COALESCE(sum(cost_micro_usd), 0)::bigint AS cost_micro_usd
 FROM platform.agent_usage
-WHERE started_at >= $1
+WHERE started_at >= @since AND started_at < @until
 GROUP BY workspace_kind, workspace_id
 ORDER BY cost_micro_usd DESC, workspace_kind, workspace_id;
 
@@ -363,7 +363,7 @@ SELECT width_bucket(started_at, @starts::timestamptz[])::int AS period,
        count(*) FILTER (WHERE cost_micro_usd IS NULL) AS unpriced,
        COALESCE(sum(cost_micro_usd), 0)::bigint AS cost_micro_usd
 FROM platform.agent_usage
-WHERE started_at >= (@starts::timestamptz[])[1]
+WHERE started_at >= (@starts::timestamptz[])[1] AND started_at < @until
 GROUP BY period
 ORDER BY period;
 

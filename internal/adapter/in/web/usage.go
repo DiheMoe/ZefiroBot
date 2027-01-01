@@ -14,8 +14,8 @@ import (
 func (h *handler) routeUsage(route, refreshing func(string, endpoint)) {
 	route("GET me/usage", h.signedIn(h.inOwnPrivateChat(h.myUsage)))
 	route("GET usage", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usage)))
-	route("GET usage/days", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageTrend((*llm.SuperUser).UsageByDay))))
-	route("GET usage/months", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageTrend((*llm.SuperUser).UsageByMonth))))
+	route("GET usage/days", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageTrend((*llm.SuperUser).UsageByDay, agentrules.LastDays(llm.UsageDays)))))
+	route("GET usage/months", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageTrend((*llm.SuperUser).UsageByMonth, agentrules.LastMonths(llm.UsageMonths)))))
 	route("GET usage/workspaces", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageRanking((*llm.SuperUser).UsageByWorkspace))))
 	route("GET usage/requesters", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.usageRanking((*llm.SuperUser).UsageByRequester))))
 	route("GET budgets", h.signedIn(asSuperUser(h, h.LLM.SuperUser, h.budgets)))
@@ -74,9 +74,9 @@ func (h *handler) usage(w http.ResponseWriter, r *http.Request, su *llm.SuperUse
 	return reply(w, http.StatusOK, api.UsageOverview{Today: summaryOf(report.Today), Month: summaryOf(report.Month), At: report.At})
 }
 
-func (h *handler) usageTrend(view func(*llm.SuperUser, context.Context) (llm.UsageTrend, error)) superUserHandler[*llm.SuperUser] {
+func (h *handler) usageTrend(view func(*llm.SuperUser, context.Context, agentrules.Period) (llm.UsageTrend, error), p agentrules.Period) superUserHandler[*llm.SuperUser] {
 	return func(w http.ResponseWriter, r *http.Request, su *llm.SuperUser) error {
-		trend, err := view(su, r.Context())
+		trend, err := view(su, r.Context(), p)
 		if err != nil {
 			return err
 		}
@@ -88,17 +88,18 @@ func (h *handler) usageTrend(view func(*llm.SuperUser, context.Context) (llm.Usa
 	}
 }
 
-func (h *handler) usageRanking(view func(*llm.SuperUser, context.Context, bool) (llm.UsageRanking, error)) superUserHandler[*llm.SuperUser] {
+func (h *handler) usageRanking(view func(*llm.SuperUser, context.Context, agentrules.Period) (llm.UsageRanking, error)) superUserHandler[*llm.SuperUser] {
 	return func(w http.ResponseWriter, r *http.Request, su *llm.SuperUser) error {
-		var today bool
+		var period agentrules.Period
 		switch r.URL.Query().Get("period") {
 		case api.PeriodToday:
-			today = true
+			period = agentrules.Today
 		case "", api.PeriodMonth:
+			period = agentrules.ThisMonth
 		default:
 			return refusal.New(refusal.Invalid, "period 只能是 today 或 month")
 		}
-		ranking, err := view(su, r.Context(), today)
+		ranking, err := view(su, r.Context(), period)
 		if err != nil {
 			return err
 		}

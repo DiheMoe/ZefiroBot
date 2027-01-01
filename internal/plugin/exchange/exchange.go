@@ -84,11 +84,11 @@ func New(snapshots Snapshots, source Source, logger *slog.Logger) plugin.Plugin 
 			Description: "按数据源最新一天的每日参考汇率换算货币，支持法币、贵金属和加密资产。用户问汇率、一笔钱能换多少别的货币时调用，不要自己编。" +
 				"这不是银行的结售汇牌价，也没有日内报价。",
 			Params: []plugin.Param{
-				{Name: "from", Description: "源货币的代码、中文名或常用别名，例如 USD、日元、美金。", Type: plugin.ParamString, Required: true},
-				{Name: "to", Description: "目标货币，写法同 from，默认人民币。", Type: plugin.ParamString},
+				{Name: "source", Description: "源货币的代码、中文名或常用别名，例如 USD、日元、美金。", Type: plugin.ParamString, Required: true},
+				{Name: "target", Description: "目标货币，写法同 source，默认人民币。", Type: plugin.ParamString},
 				{Name: "amount", Description: "源货币的金额，默认 100。", Type: plugin.ParamNumber},
 			},
-			Returns:    `{"date": 数据的日期，YYYY-MM-DD, "from": {"code", "name": 中文名}, "to": {"code", "name"}, "amount": 源货币的金额, "result": 折合的目标货币，两位小数或两位有效数字, "rate": 1 源货币折合的目标货币}。`,
+			Returns:    `{"date": 数据的日期，YYYY-MM-DD, "source": {"code", "name": 中文名}, "target": {"code", "name"}, "amount": 源货币的金额, "result": 折合的目标货币，两位小数或两位有效数字, "rate": 1 源货币折合的目标货币}。`,
 			Permission: plugin.Everyone,
 			Run:        s.rateTool,
 		}},
@@ -301,20 +301,20 @@ func (s *service) unavailable(ctx context.Context, err error) string {
 
 func (s *service) rateTool(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
 	var args struct {
-		From   string      `json:"from"`
-		To     string      `json:"to"`
+		Source string      `json:"source"`
+		Target string      `json:"target"`
 		Amount json.Number `json:"amount"`
 	}
 	if err := json.Unmarshal(call.Args, &args); err != nil {
 		return plugin.ToolReply{}, fmt.Errorf("解析 exchange_rate 的参数：%w", err)
 	}
-	from, ok := lookup(args.From)
+	from, ok := lookup(args.Source)
 	if !ok {
-		return plugin.ToolReply{Text: "认不出 from 的货币", Error: true}, nil
+		return plugin.ToolReply{Text: "认不出 source 的货币", Error: true}, nil
 	}
-	to, ok := lookup(cmp.Or(args.To, defaultList[0]))
+	to, ok := lookup(cmp.Or(args.Target, defaultList[0]))
 	if !ok {
-		return plugin.ToolReply{Text: "认不出 to 的货币", Error: true}, nil
+		return plugin.ToolReply{Text: "认不出 target 的货币", Error: true}, nil
 	}
 	amount := defaultAmount
 	if args.Amount != "" {
@@ -337,8 +337,8 @@ func (s *service) rateTool(ctx context.Context, call plugin.ToolCall) (plugin.To
 	}
 	data, err := json.Marshal(struct {
 		Date   string      `json:"date"`
-		From   named       `json:"from"`
-		To     named       `json:"to"`
+		Source named       `json:"source"`
+		Target named       `json:"target"`
 		Amount json.Number `json:"amount"`
 		Result json.Number `json:"result"`
 		Rate   json.Number `json:"rate"`

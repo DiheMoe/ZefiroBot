@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"regexp"
 	"slices"
 	"strconv"
@@ -16,6 +17,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/DiheMoe/ZefiroBot/internal/lib/hiddenchar"
+	"github.com/DiheMoe/ZefiroBot/internal/lib/timezone"
 	"github.com/DiheMoe/ZefiroBot/internal/plugin"
 )
 
@@ -28,6 +30,8 @@ const (
 	watchEvery  = time.Minute
 	groupLimit  = 50
 	remarkRunes = 20
+	ownedShown  = 20
+	ownedMost   = 50
 
 	addUsage       = "用法：添加steam订阅 <主页链接或 ID> [备注]"
 	deleteUsage    = "用法：删除steam订阅 <ID、备注或昵称>"
@@ -84,6 +88,7 @@ type Client interface {
 	ShowsGame(ctx context.Context, id int64) (bool, error)
 	// RecentGames 只给出陌生人能看到的近两周玩过的游戏。
 	RecentGames(ctx context.Context, id int64) ([]RecentGame, error)
+	OwnedGames(ctx context.Context, id int64) (games []OwnedGame, shown bool, err error)
 	// 商店里查不到时没有 Name 和 Icon。
 	Game(ctx context.Context, appID int64) (Game, error)
 	Avatar(ctx context.Context, hash string, large bool) ([]byte, error)
@@ -94,6 +99,13 @@ type RecentGame struct {
 	Name          string
 	HoursTwoWeeks float64
 	HoursTotal    float64
+}
+
+// Steam 没有记录时 LastPlayed 是零值。
+type OwnedGame struct {
+	Name       string
+	Minutes    int
+	LastPlayed time.Time
 }
 
 type Subscription struct {
@@ -153,16 +165,28 @@ func New(client Client, subs Subscriptions, messenger plugin.Messenger, logger *
 		}, {
 			Name:        "steam_recent_games",
 			Description: "查本群订阅的一个 Steam 账号近两周玩过的游戏和时长。",
+			Params:      []plugin.Param{accountParam},
+			Returns:     `{"name": Steam 昵称, "remark": 群友写的备注或者 null, "games": [{"name": 游戏名, "hours_2weeks": 近两周玩了几小时, "hours_total": 一共玩了几小时}]}，games 最多 6 款。`,
+			Permission:  plugin.Everyone,
+			Run:         s.recentGamesTool,
+		}, {
+			Name:        "steam_owned_games",
+			Description: "查本群订阅的一个 Steam 账号游戏库里的游戏、累计时长和最后玩的日期，不限于近两周。",
 			Params: []plugin.Param{
-				{Name: "account", Description: "订阅的 Steam ID、备注或 Steam 昵称。", Type: plugin.ParamString, Required: true},
+				accountParam,
+				{Name: "sort", Description: "playtime 按累计时长排，last_played 按最后玩的时间排，默认 playtime。玩过的总排在没玩过的前面。", Type: plugin.ParamString, Enum: []string{"playtime", "last_played"}},
+				{Name: "limit", Description: fmt.Sprintf("最多列几款，1 到 %d，默认 %d。", ownedMost, ownedShown), Type: plugin.ParamInteger},
 			},
-			Returns:    `{"name": Steam 昵称, "remark": 群友写的备注或者 null, "games": [{"name": 游戏名, "hours_2weeks": 近两周玩了几小时, "hours_total": 一共玩了几小时}]}，games 最多 6 款。`,
+			Returns: `{"name": Steam 昵称, "remark": 群友写的备注或者 null, "game_count": 游戏库里一共几款, "played_count": 玩过几款, ` +
+				`"games": [{"name": 游戏名, "hours_total": 一共玩了几小时, "last_played": 最后玩的北京时间日期 YYYY.MM.DD，Steam 没有记录时是 null}]}。`,
 			Permission: plugin.Everyone,
-			Run:        s.recentGamesTool,
+			Run:        s.ownedGamesTool,
 		}},
 		Jobs: []plugin.Job{{Name: "watch", Every: watchEvery, Run: s.watch}},
 	}
 }
+
+var accountParam = plugin.Param{Name: "account", Description: "订阅的 Steam ID、备注或 Steam 昵称。", Type: plugin.ParamString, Required: true}
 
 func isEveryone(_ context.Context, call plugin.Call) (bool, error) {
 	return call.Args == everyoneWord, nil
@@ -422,6 +446,33 @@ func (s *service) playersTool(ctx context.Context, call plugin.ToolCall) (plugin
 	return plugin.ToolReply{Text: friendsText(sectionsOf(subs, now)), Data: data}, err
 }
 
+// problem 写给模型看。
+func (s *service) subscription(ctx context.Context, group, account string) (sub Subscription, problem string, err error) {
+	account = strings.TrimSpace(account)
+	if account == "" {
+		return Subscription{}, "account 不能为空", nil
+	}
+	subs, err := s.subs.InGroup(ctx, group)
+	if err != nil || len(subs) == 0 {
+		return Subscription{}, nobodyText, err
+	}
+	matched := matching(slices.Clone(subs), account)
+	switch len(matched) {
+	case 0:
+		return Subscription{}, "本群没有符合的 Steam 订阅，本群订阅了：\n" + listText(subs), nil
+	case 1:
+		return matched[0], "", nil
+	}
+	return Subscription{}, "有多个订阅符合，请用 ID 查：\n" + listText(matched), nil
+}
+
+func (s Subscription) remark() *string {
+	if s.Remark == "" {
+		return nil
+	}
+	return &s.Remark
+}
+
 func (s *service) recentGamesTool(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
 	var args struct {
 		Account string `json:"account"`
@@ -429,26 +480,10 @@ func (s *service) recentGamesTool(ctx context.Context, call plugin.ToolCall) (pl
 	if err := json.Unmarshal(call.Args, &args); err != nil {
 		return plugin.ToolReply{}, fmt.Errorf("解析 steam_recent_games 的参数：%w", err)
 	}
-	account := strings.TrimSpace(args.Account)
-	if account == "" {
-		return plugin.ToolReply{Text: "account 不能为空", Error: true}, nil
+	sub, problem, err := s.subscription(ctx, call.Workspace.ID, args.Account)
+	if err != nil || problem != "" {
+		return plugin.ToolReply{Text: problem, Error: true}, err
 	}
-	subs, err := s.subs.InGroup(ctx, call.Workspace.ID)
-	if err != nil {
-		return plugin.ToolReply{}, err
-	}
-	if len(subs) == 0 {
-		return plugin.ToolReply{Text: nobodyText, Error: true}, nil
-	}
-	matched := matching(slices.Clone(subs), account)
-	switch len(matched) {
-	case 0:
-		return plugin.ToolReply{Text: "本群没有符合的 Steam 订阅，本群订阅了：\n" + listText(subs), Error: true}, nil
-	case 1:
-	default:
-		return plugin.ToolReply{Text: "有多个订阅符合，请用 ID 查：\n" + listText(matched), Error: true}, nil
-	}
-	sub := matched[0]
 	games, err := s.client.RecentGames(ctx, sub.Player.ID)
 	if u, ok := errors.AsType[*Unavailable](err); ok {
 		s.logger.WarnContext(ctx, "查不到 Steam 账号最近玩的游戏", "error", err)
@@ -466,10 +501,7 @@ func (s *service) recentGamesTool(ctx context.Context, call plugin.ToolCall) (pl
 		Name   string  `json:"name"`
 		Remark *string `json:"remark"`
 		Games  []game  `json:"games"`
-	}{Name: sub.Player.Name, Games: make([]game, len(games))}
-	if sub.Remark != "" {
-		result.Remark = &sub.Remark
-	}
+	}{Name: sub.Player.Name, Remark: sub.remark(), Games: make([]game, len(games))}
 	lines := []string{sub.label() + " 近两周玩过："}
 	if len(games) == 0 {
 		lines = []string{sub.label() + " 没有近两周的游戏记录"}
@@ -480,4 +512,79 @@ func (s *service) recentGamesTool(ctx context.Context, call plugin.ToolCall) (pl
 	}
 	data, err := json.Marshal(result)
 	return plugin.ToolReply{Text: strings.Join(lines, "\n"), Data: data}, err
+}
+
+func (s *service) ownedGamesTool(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
+	var args struct {
+		Account string `json:"account"`
+		Sort    string `json:"sort"`
+		Limit   int    `json:"limit"`
+	}
+	if err := json.Unmarshal(call.Args, &args); err != nil {
+		return plugin.ToolReply{}, fmt.Errorf("解析 steam_owned_games 的参数：%w", err)
+	}
+	limit := cmp.Or(args.Limit, ownedShown)
+	if limit < 1 || limit > ownedMost {
+		return plugin.ToolReply{Text: fmt.Sprintf("limit 要在 1 到 %d 之间", ownedMost), Error: true}, nil
+	}
+	ready, err := s.client.Ready(ctx)
+	if err != nil || !ready {
+		return plugin.ToolReply{Text: noKeyText, Error: true}, err
+	}
+	sub, problem, err := s.subscription(ctx, call.Workspace.ID, args.Account)
+	if err != nil || problem != "" {
+		return plugin.ToolReply{Text: problem, Error: true}, err
+	}
+	games, shown, err := s.client.OwnedGames(ctx, sub.Player.ID)
+	if u, ok := errors.AsType[*Unavailable](err); ok {
+		s.logger.WarnContext(ctx, "查不到 Steam 账号的游戏库", "error", err)
+		return plugin.ToolReply{Text: u.Reason + "，请稍后再试", Error: true}, nil
+	}
+	if err != nil {
+		return plugin.ToolReply{}, err
+	}
+	if !shown {
+		return plugin.ToolReply{Text: sub.label() + " 的游戏详情没有公开，看不到游戏库", Error: true}, nil
+	}
+	sortOwned(games, args.Sort == "last_played")
+	type game struct {
+		Name       string  `json:"name"`
+		HoursTotal float64 `json:"hours_total"`
+		LastPlayed *string `json:"last_played"`
+	}
+	result := struct {
+		Name        string  `json:"name"`
+		Remark      *string `json:"remark"`
+		GameCount   int     `json:"game_count"`
+		PlayedCount int     `json:"played_count"`
+		Games       []game  `json:"games"`
+	}{Name: sub.Player.Name, Remark: sub.remark(), GameCount: len(games), Games: []game{}}
+	for _, g := range games {
+		if g.Minutes > 0 {
+			result.PlayedCount++
+		}
+	}
+	lines := []string{fmt.Sprintf("%s 的游戏库有 %d 款，玩过 %d 款：", sub.label(), result.GameCount, result.PlayedCount)}
+	for _, g := range games[:min(limit, len(games))] {
+		item := game{Name: g.Name, HoursTotal: math.Round(float64(g.Minutes)/6) / 10}
+		when := "没有最后游玩的记录"
+		if !g.LastPlayed.IsZero() {
+			item.LastPlayed = new(g.LastPlayed.In(timezone.Beijing).Format("2006.01.02"))
+			when = "最后玩于 " + *item.LastPlayed
+		}
+		result.Games = append(result.Games, item)
+		lines = append(lines, fmt.Sprintf("%s：累计 %g 小时，%s", item.Name, item.HoursTotal, when))
+	}
+	data, err := json.Marshal(result)
+	return plugin.ToolReply{Text: strings.Join(lines, "\n"), Data: data}, err
+}
+
+func sortOwned(games []OwnedGame, byLastPlayed bool) {
+	slices.SortFunc(games, func(a, b OwnedGame) int {
+		byTime, byDate, byName := cmp.Compare(b.Minutes, a.Minutes), b.LastPlayed.Compare(a.LastPlayed), strings.Compare(a.Name, b.Name)
+		if byLastPlayed {
+			return cmp.Or(cmp.Compare(min(b.Minutes, 1), min(a.Minutes, 1)), byDate, byTime, byName)
+		}
+		return cmp.Or(byTime, byDate, byName)
+	})
 }

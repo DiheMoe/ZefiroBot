@@ -272,6 +272,39 @@ func (c *Client) ShowsLibrary(ctx context.Context, id int64) (bool, error) {
 	return page.Response.GameCount != nil, nil
 }
 
+// 不公开时 response 是空的。
+func (c *Client) RecentGames(ctx context.Context, id int64) ([]steam.RecentGame, bool, error) {
+	body, err := c.withKey(ctx, fmt.Sprintf("%s/IPlayerService/GetRecentlyPlayedGames/v1/?steamid=%d", apiURL, id))
+	if err != nil {
+		return nil, false, fmt.Errorf("读取 Steam 账号最近玩的游戏：%w", err)
+	}
+	return parseRecentGames(body)
+}
+
+func parseRecentGames(body []byte) ([]steam.RecentGame, bool, error) {
+	var page struct {
+		Response struct {
+			TotalCount *int `json:"total_count"`
+			Games      []struct {
+				Name     string `json:"name"`
+				TwoWeeks int64  `json:"playtime_2weeks"`
+				Forever  int64  `json:"playtime_forever"`
+			} `json:"games"`
+		} `json:"response"`
+	}
+	if err := json.Unmarshal(body, &page); err != nil {
+		return nil, false, fmt.Errorf("解析 Steam 账号最近玩的游戏：%w", err)
+	}
+	if page.Response.TotalCount == nil {
+		return nil, false, nil
+	}
+	games := make([]steam.RecentGame, len(page.Response.Games))
+	for i, g := range page.Response.Games {
+		games[i] = steam.RecentGame{Name: hiddenchar.StripControls(g.Name), TwoWeeks: time.Duration(g.TwoWeeks) * time.Minute, Total: time.Duration(g.Forever) * time.Minute}
+	}
+	return games, true, nil
+}
+
 // 不带 key，因为 key 的主人可能是对方的好友，看到的比陌生人多。
 func (c *Client) ShowsGame(ctx context.Context, id int64) (bool, error) {
 	body, err := c.fetch(ctx, fmt.Sprintf("%s/miniprofile/%d/json", communityURL, id-steam.FriendCodeBase))

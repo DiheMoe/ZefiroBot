@@ -82,10 +82,18 @@ type Client interface {
 	ShowsLibrary(ctx context.Context, id int64) (bool, error)
 	// ShowsGame 报告陌生人能不能看到这个账号正在玩的游戏。
 	ShowsGame(ctx context.Context, id int64) (bool, error)
+	// 看不到游戏详情时 shown 是 false。
+	RecentGames(ctx context.Context, id int64) (games []RecentGame, shown bool, err error)
 	// 商店里查不到时没有 Name 和 Icon。
 	Game(ctx context.Context, appID int64) (Game, error)
 	Avatar(ctx context.Context, hash string, large bool) ([]byte, error)
 	Icon(ctx context.Context, game Game) ([]byte, error)
+}
+
+type RecentGame struct {
+	Name     string
+	TwoWeeks time.Duration
+	Total    time.Duration
 }
 
 type Subscription struct {
@@ -142,6 +150,16 @@ func New(client Client, subs Subscriptions, messenger plugin.Messenger, logger *
 				`"game": 正在玩的游戏或者 null, "minutes": 已经玩了几分钟，不知道时是 null}。`,
 			Permission: plugin.Everyone,
 			Run:        s.playersTool,
+		}, {
+			Name:        "steam_recent_games",
+			Description: "查本群订阅的一个 Steam 账号近两周玩过的游戏和时长。问的是提问人自己时，先用他的群昵称当作备注去查。",
+			Params: []plugin.Param{
+				{Name: "account", Description: "订阅的 Steam ID、备注或 Steam 昵称。", Type: plugin.ParamString, Required: true},
+			},
+			Returns: `{"name": Steam 昵称, "remark": 群友写的备注或者 null, "games": [{"name": 游戏名, "minutes_2weeks": 近两周玩了几分钟, "minutes_total": 一共玩了几分钟}]}，` +
+				`games 为空表示 Steam 没有给出近两周的记录，不一定是没玩。`,
+			Permission: plugin.Everyone,
+			Run:        s.recentGamesTool,
 		}},
 		Jobs: []plugin.Job{{Name: "watch", Every: watchEvery, Run: s.watch}},
 	}
@@ -403,4 +421,79 @@ func (s *service) playersTool(ctx context.Context, call plugin.ToolCall) (plugin
 	}
 	data, err := json.Marshal(players)
 	return plugin.ToolReply{Text: friendsText(sectionsOf(subs, now)), Data: data}, err
+}
+
+func (s *service) recentGamesTool(ctx context.Context, call plugin.ToolCall) (plugin.ToolReply, error) {
+	var args struct {
+		Account string `json:"account"`
+	}
+	if err := json.Unmarshal(call.Args, &args); err != nil {
+		return plugin.ToolReply{}, err
+	}
+	account := strings.TrimSpace(args.Account)
+	if account == "" {
+		return plugin.ToolReply{Text: "account 不能为空", Error: true}, nil
+	}
+	ready, err := s.client.Ready(ctx)
+	if err != nil || !ready {
+		return plugin.ToolReply{Text: noKeyText, Error: true}, err
+	}
+	subs, err := s.subs.InGroup(ctx, call.Workspace.ID)
+	if err != nil {
+		return plugin.ToolReply{}, err
+	}
+	if len(subs) == 0 {
+		return plugin.ToolReply{Text: nobodyText, Error: true}, nil
+	}
+	matched := matching(slices.Clone(subs), account)
+	switch len(matched) {
+	case 0:
+		return plugin.ToolReply{Text: "本群没有符合的 Steam 订阅，本群订阅了：\n" + listText(subs), Error: true}, nil
+	case 1:
+	default:
+		return plugin.ToolReply{Text: "有多个订阅符合，请用 ID 查：\n" + listText(matched), Error: true}, nil
+	}
+	sub := matched[0]
+	games, shown, err := s.client.RecentGames(ctx, sub.Player.ID)
+	if u, ok := errors.AsType[*Unavailable](err); ok {
+		s.logger.WarnContext(ctx, "查不到 Steam 账号最近玩的游戏", "error", err)
+		return plugin.ToolReply{Text: u.Reason + "，请稍后再试", Error: true}, nil
+	}
+	if err != nil {
+		return plugin.ToolReply{}, err
+	}
+	if !shown {
+		return plugin.ToolReply{Text: "看不到 " + sub.label() + " 最近玩的游戏，可能是游戏详情没有公开", Error: true}, nil
+	}
+	type game struct {
+		Name     string `json:"name"`
+		TwoWeeks int    `json:"minutes_2weeks"`
+		Total    int    `json:"minutes_total"`
+	}
+	result := struct {
+		Name   string  `json:"name"`
+		Remark *string `json:"remark"`
+		Games  []game  `json:"games"`
+	}{Name: sub.Player.Name, Games: make([]game, len(games))}
+	if sub.Remark != "" {
+		result.Remark = &sub.Remark
+	}
+	lines := []string{"Steam 没有给出 " + sub.label() + " 近两周的游戏记录"}
+	if len(games) > 0 {
+		lines = []string{sub.label() + " 近两周玩过："}
+	}
+	for i, g := range games {
+		result.Games[i] = game{Name: g.Name, TwoWeeks: int(g.TwoWeeks.Minutes()), Total: int(g.Total.Minutes())}
+		lines = append(lines, fmt.Sprintf("%s：近两周 %s，累计 %s", g.Name, playtime(g.TwoWeeks), playtime(g.Total)))
+	}
+	data, err := json.Marshal(result)
+	return plugin.ToolReply{Text: strings.Join(lines, "\n"), Data: data}, err
+}
+
+// 隐藏了游戏时间的账号可能给出 0。
+func playtime(d time.Duration) string {
+	if d < time.Minute {
+		return "0 分钟"
+	}
+	return span(d)
 }

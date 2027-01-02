@@ -272,6 +272,38 @@ func (c *Client) ShowsLibrary(ctx context.Context, id int64) (bool, error) {
 	return page.Response.GameCount != nil, nil
 }
 
+// 不用要带 key 的 GetRecentlyPlayedGames，原因和 ShowsGame 一样。
+func (c *Client) RecentGames(ctx context.Context, id int64) ([]steam.RecentGame, error) {
+	body, err := c.fetch(ctx, fmt.Sprintf("%s/profiles/%d/?xml=1", communityURL, id))
+	if err != nil {
+		return nil, fmt.Errorf("读取 Steam 账号最近玩的游戏：%w", err)
+	}
+	var page struct {
+		Games []struct {
+			Name     string `xml:"gameName"`
+			TwoWeeks string `xml:"hoursPlayed"`
+			Total    string `xml:"hoursOnRecord"`
+		} `xml:"mostPlayedGames>mostPlayedGame"`
+	}
+	if err := xml.Unmarshal(body, &page); err != nil {
+		return nil, fmt.Errorf("解析 Steam 账号最近玩的游戏：%w", err)
+	}
+	games := make([]steam.RecentGame, len(page.Games))
+	for i, g := range page.Games {
+		twoWeeks, err1 := parseHours(g.TwoWeeks)
+		total, err2 := parseHours(g.Total)
+		if err := errors.Join(err1, err2); err != nil {
+			return nil, fmt.Errorf("解析 Steam 账号最近玩的游戏：%w", err)
+		}
+		games[i] = steam.RecentGame{Name: hiddenchar.StripControls(g.Name), HoursTwoWeeks: twoWeeks, HoursTotal: total}
+	}
+	return games, nil
+}
+
+func parseHours(s string) (float64, error) {
+	return strconv.ParseFloat(strings.ReplaceAll(s, ",", ""), 64)
+}
+
 // 不带 key，因为 key 的主人可能是对方的好友，看到的比陌生人多。
 func (c *Client) ShowsGame(ctx context.Context, id int64) (bool, error) {
 	body, err := c.fetch(ctx, fmt.Sprintf("%s/miniprofile/%d/json", communityURL, id-steam.FriendCodeBase))

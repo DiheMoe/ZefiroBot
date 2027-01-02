@@ -41,8 +41,9 @@ var (
 	scriptSpentText    = fmt.Sprintf("这一轮的脚本已经调用了 %d 次工具，不能再调用了。", rules.ScriptCallLimit)
 )
 
-const runCodeDescription = "运行一段 Python 脚本，循环、并发地调用工具，再过滤和汇总。要调用很多次工具，或者只需要结果里的一小部分时用，只调用一两次时直接调用。" +
-	"只有 print 打印的内容会交给你。"
+const runCodeDescription = "运行一段 Python 脚本，循环、并发或者一步接一步地调用工具，再处理结果。" +
+	"批量查询，要对结果计算、排序或统计，只需要大量结果里的一部分，或者后一步要用前一步的结果时用，只调用一两次时直接调用。" +
+	"只有 print 打印的内容会交给你，所以在脚本里算好，只打印回答要用的数据。"
 
 var codeParamDescription = fmt.Sprintf(`要运行的代码。
 

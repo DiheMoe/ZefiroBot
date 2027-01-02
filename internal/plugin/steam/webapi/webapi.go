@@ -1,6 +1,7 @@
 package webapi
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"encoding/xml"
@@ -270,6 +271,36 @@ func (c *Client) ShowsLibrary(ctx context.Context, id int64) (bool, error) {
 		return false, fmt.Errorf("解析 Steam 账号的游戏库：%w", err)
 	}
 	return page.Response.GameCount != nil, nil
+}
+
+// 只有带 key 的接口给出整个游戏库，key 的主人是对方的好友时可能看到只对好友公开的游戏库。
+func (c *Client) OwnedGames(ctx context.Context, id int64) ([]steam.OwnedGame, bool, error) {
+	body, err := c.withKey(ctx, fmt.Sprintf("%s/IPlayerService/GetOwnedGames/v1/?steamid=%d&include_appinfo=true&include_played_free_games=true", apiURL, id))
+	if err != nil {
+		return nil, false, fmt.Errorf("读取 Steam 账号的游戏库：%w", err)
+	}
+	var page struct {
+		Response struct {
+			GameCount *int `json:"game_count"`
+			Games     []struct {
+				AppID      int64  `json:"appid"`
+				Name       string `json:"name"`
+				Minutes    int    `json:"playtime_forever"`
+				LastPlayed int64  `json:"rtime_last_played"`
+			} `json:"games"`
+		} `json:"response"`
+	}
+	if err := json.Unmarshal(body, &page); err != nil {
+		return nil, false, fmt.Errorf("解析 Steam 账号的游戏库：%w", err)
+	}
+	games := make([]steam.OwnedGame, len(page.Response.Games))
+	for i, g := range page.Response.Games {
+		games[i] = steam.OwnedGame{Name: cmp.Or(hiddenchar.StripControls(g.Name), fmt.Sprintf("AppID %d", g.AppID)), Minutes: g.Minutes}
+		if g.LastPlayed > 0 {
+			games[i].LastPlayed = time.Unix(g.LastPlayed, 0)
+		}
+	}
+	return games, page.Response.GameCount != nil, nil
 }
 
 // 不用要带 key 的 GetRecentlyPlayedGames，原因和 ShowsGame 一样。
